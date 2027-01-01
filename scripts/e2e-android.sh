@@ -339,11 +339,11 @@ step "3. Volet de notifications (on tire depuis le haut de l'écran)"
 a cmd statusbar expand-notifications
 sleep 2
 shot 03-volet
-ui_system shade
+UI_TRIES=1 ui_system shade # le décompte tourne (90 s) : insister ferait arriver les étapes suivantes après la fin
 ui_texts "$OUT/shade.xml" | tee -a "$OUT/summary.txt"
 if ui_has "$OUT/shade.xml" "Série 1 sur 4" >/dev/null; then pass "le titre « Série 1 sur 4 » est visible dans le volet"; elif ui_has "$OUT/shade.xml" '.' >/dev/null; then fail "le compte à rebours n'est pas visible dans le volet (voir 03-volet.png)"
 else warn "l'export uiautomator ne contient que l'app (le volet est ouvert sur la capture 03-volet.png, qui fait foi) : titre non vérifié par texte"; fi
-if T=$(ui_has "$OUT/shade.xml" '^[0-9]{1,2}:[0-9]{2}$'); then
+if T=$(ui_has "$OUT/shade.xml" '^0[0-9]:[0-9]{2}$'); then
   pass "un chronomètre (mm:ss) défile dans le volet : $T"
 else
   warn "chronomètre mm:ss non repéré dans l'arbre du volet (voir 03-volet.png)"
@@ -370,14 +370,14 @@ KG=$(a dumpsys window 2>/dev/null | grep -Eo 'mShowingLockscreen=[a-z]+|isKeygua
 say "   écran de verrouillage : $KG"
 UI_TRIES=1 ui_system lock # le décompte tourne : pas le temps d'insister
 ui_texts "$OUT/lock.xml" | tee -a "$OUT/summary.txt"
-if ui_has "$OUT/lock.xml" "Série 1 sur 4" >/dev/null; then
+if ui_has "$OUT/lock.xml" '^Série 1 sur 4$' >/dev/null; then
   pass "le titre « Série 1 sur 4 » est visible sur l'écran verrouillé"
 elif ! ui_has "$OUT/lock.xml" '.' >/dev/null; then
   warn "écran verrouillé non exporté par uiautomator : la capture 05-ecran-verrouille.png fait foi"
 else
   fail "le compte à rebours n'est pas visible sur l'écran verrouillé (voir 05-ecran-verrouille.png et lock.xml)"
 fi
-if T=$(ui_has "$OUT/lock.xml" '^[0-9]{1,2}:[0-9]{2}$'); then
+if T=$(ui_has "$OUT/lock.xml" '^0[0-9]:[0-9]{2}$'); then
   pass "un chronomètre (mm:ss) est visible sur l'écran verrouillé : $T"
 else
   warn "chronomètre mm:ss non repéré sur l'écran verrouillé (voir 05-ecran-verrouille.png)"
