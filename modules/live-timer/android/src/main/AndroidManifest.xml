@@ -4,6 +4,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <!-- Android 16 « Live Updates » : affiche le temps restant dans la barre d'état (sans effet avant). -->
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <!-- Écran éteint : garde le processeur éveillé pendant une séance pour que chaque bip tombe à l'heure. Vibration des changements d'étape. -->
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.VIBRATE" />
   <!-- Permet de demander (une fenêtre du système) que le téléphone ne coupe pas l'app en arrière-plan. -->
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -14,7 +17,7 @@
       android:foregroundServiceType="specialUse">
       <property
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-        android:value="Chronomètre de séries : affiche le compte à rebours pendant l'entraînement" />
+        android:value="Chronomètre d'entraînement : affiche le temps restant et joue les signaux d'effort et de repos pendant la séance" />
     </service>
     <receiver
       android:name="expo.modules.livetimer.EndReceiver"

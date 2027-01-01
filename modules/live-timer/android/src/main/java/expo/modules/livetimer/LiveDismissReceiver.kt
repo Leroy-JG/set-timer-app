@@ -3,28 +3,21 @@ package expo.modules.livetimer
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
 
 /**
- * L'utilisateur a balayé le compte à rebours (Android 14+ le permet même pour un service au premier plan). Si la série n'est pas finie,
- * on le remet : c'est la notification qu'il veut retrouver en tirant le volet ou en rallumant l'écran verrouillé.
+ * L'utilisateur a balayé le chrono (Android 14+ le permet même pour un service au premier plan). S'il tourne encore, on le remet :
+ * c'est la notification qu'il veut retrouver en tirant le volet ou en rallumant l'écran verrouillé.
  */
 class LiveDismissReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
     try {
-      val running = TimerState.read(context) ?: return
-      if (running.endAt - System.currentTimeMillis() < 1500) return
+      val session = Session.current ?: return
+      if (!session.notify) return // ligne discrète imposée par Android : balayée, elle reste balayée
       try {
         // le service republie sa notification de premier plan
-        ContextCompat.startForegroundService(
-          context,
-          Intent(context, TimerService::class.java)
-            .putExtra(TimerNotifications.EXTRA_END_AT, running.endAt)
-            .putExtra(TimerNotifications.EXTRA_TITLE, running.title)
-            .putExtra(TimerNotifications.EXTRA_TEXT, running.text)
-        )
+        TimerService.launch(context)
       } catch (e: Exception) {
-        TimerNotifications.notifyLive(context, running.endAt, running.title, running.text)
+        TimerNotifications.postLive(context, session.live, session.notify, timeout = true)
       }
     } catch (e: Exception) {
       // rien d'autre à tenter

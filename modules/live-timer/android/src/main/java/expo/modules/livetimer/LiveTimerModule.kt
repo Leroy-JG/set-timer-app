@@ -4,30 +4,37 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * Pont avec le JS : une série = une alarme de fin (notification bandeau + son + vibration, même app fermée) et un compte à rebours
- * persistant dans la barre de notifications (service au premier plan). Toutes les fonctions sont sans danger : en cas de problème
- * elles renvoient false / ne font rien, et le JS retombe sur la notification programmée d'expo-notifications.
- * Permissions : seulement celles du manifeste de ce module (service au premier plan, exemption d'économie de batterie, sans Internet).
+ * Pont avec le JS. Au « GO », l'app confie toute la séance au téléphone ([Session]) : une minuterie du système pour la fin (marche même
+ * app fermée) et un service au premier plan pour le temps dans la barre et les bips intermédiaires. Toutes les fonctions sont sans
+ * danger : en cas de problème elles renvoient false / ne font rien, et le JS se débrouille avec ses propres sons et notifications.
  */
 class LiveTimerModule : Module() {
+  private val main = Handler(Looper.getMainLooper())
+
   override fun definition() = ModuleDefinition {
     Name("LiveTimer")
 
-    // endAt : heure de fin en millisecondes (epoch). Renvoie true si l'alarme de fin est armée.
-    Function("start") { endAt: Double, title: String, text: String, endTitle: String, endText: String ->
-      start(endAt.toLong(), title, text, endTitle, endText)
+    // Séance au format JSON (voir src/liveTimer.ts). Renvoie true si le téléphone s'occupe de tout.
+    Function("start") { json: String ->
+      start(json)
     }
 
     Function("stop") {
       stop()
+    }
+
+    // Bip immédiat (« GO », aperçu du bouton Son). Renvoie true s'il est parti.
+    Function("beep") { cue: String ->
+      beep(cue)
     }
 
     // true si le téléphone laisse l'app tourner en arrière-plan sans restriction de batterie (ou si on ne sait pas).
@@ -44,24 +51,33 @@ class LiveTimerModule : Module() {
   private val applicationContext: Context?
     get() = appContext.reactContext?.applicationContext
 
-  private fun start(endAt: Long, title: String, text: String, endTitle: String, endText: String): Boolean {
+  private fun start(json: String): Boolean {
     return try {
       val context = applicationContext ?: return false
-      if (endAt - System.currentTimeMillis() <= 0 || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+      val wanted = Session.from(json)
+      // Notifications refusées par le téléphone : le son, lui, marche quand même.
+      val notify = wanted.notify && NotificationManagerCompat.from(context).areNotificationsEnabled()
+      if (!notify && !wanted.sound) return false
+      val session = Session(wanted.sound, notify, wanted.live, wanted.signals)
+      val end = session.end
+      if (end != null && end.at <= System.currentTimeMillis()) return false
 
-      TimerNotifications.cancelDone(context) // la notification de fin de la série précédente
-      // 1) l'alarme de fin : c'est elle qui prévient, quoi qu'il arrive à l'app
-      if (!TimerNotifications.arm(context, endAt, endTitle, endText)) return false
-      TimerState.save(context, endAt, title, text)
-      // 2) le compte à rebours persistant (service au premier plan ; à défaut, notification simple)
-      val intent = Intent(context, TimerService::class.java)
-        .putExtra(TimerNotifications.EXTRA_END_AT, endAt)
-        .putExtra(TimerNotifications.EXTRA_TITLE, title)
-        .putExtra(TimerNotifications.EXTRA_TEXT, text)
-      try {
-        ContextCompat.startForegroundService(context, intent)
-      } catch (e: Exception) {
-        TimerNotifications.notifyLive(context, endAt, title, text)
+      // 1) la minuterie de fin : c'est elle qui prévient, quoi qu'il arrive à l'app
+      if (end == null) TimerNotifications.cancelAlarm(context)
+      else if (!TimerNotifications.arm(context, end, session.sound, session.notify)) return false
+      // 2) le service : temps dans la barre et bips intermédiaires
+      main.post {
+        Session.current = session
+        TimerNotifications.cancelDone(context) // la notification de fin précédente
+        try {
+          TimerService.launch(context)
+        } catch (e: Exception) {
+          try {
+            if (session.notify) TimerNotifications.postLive(context, session.live, true, timeout = true)
+          } catch (e2: Exception) {
+            // ignoré
+          }
+        }
       }
       true
     } catch (e: Exception) {
@@ -69,17 +85,24 @@ class LiveTimerModule : Module() {
     }
   }
 
-  /** Série arrêtée avant l'heure (appui sur le chrono, réglage modifié, bouton coupé) : plus d'alarme ni de compte à rebours. */
+  /** Chrono arrêté avant l'heure (appui, barre touchée, réglage modifié, boutons coupés) : plus de minuterie, de bips ni de ligne dans la barre. */
   private fun stop() {
+    val context = applicationContext ?: return
     try {
-      val context = applicationContext ?: return
-      TimerState.clear(context)
       TimerNotifications.cancelAlarm(context)
-      context.stopService(Intent(context, TimerService::class.java))
-      TimerNotifications.cancelLive(context)
     } catch (e: Exception) {
       // ignoré
     }
+    main.post {
+      Session.current = null
+      TimerEnd.clear(context)
+    }
+  }
+
+  private fun beep(cue: String): Boolean {
+    val context = applicationContext ?: return false
+    main.post { Beeper.play(context, cue) }
+    return true
   }
 
   private fun isBackgroundUnrestricted(): Boolean {

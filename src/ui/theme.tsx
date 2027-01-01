@@ -1,29 +1,23 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
-import { FAMILY, PALETTE, type Palette } from '../brand';
+import { FAMILY, PALETTE, TONES, type Palette, type Tone, type ToneColors } from '../brand';
 
 export interface Theme {
   dark: boolean;
   bg: string;
-  card: string;
+  /** Touches (−, +, compteur) et panneau du menu. */
+  key: string;
   text: string;
   /** Texte secondaire (contraste ≥ 4,5:1 sur le fond). */
   muted: string;
-  border: string;
+  /** Filets, barres et anneau vides. */
   track: string;
-  /** Bouton principal et éléments actifs. */
+  /** La seule couleur d'accent : écran courant, champ en cours de saisie. */
   action: string;
-  onAction: string;
-  /** Anneau de progression. */
-  bar: string;
-  /** Eau du cadran : vague de devant et vague de derrière (le texte reste lisible dessus). */
-  water: string;
-  waterBack: string;
-  /** Tiret de série terminée (blanc en sombre). */
+  /** Barre terminée (blanc en sombre). */
   done: string;
-  success: string;
   error: string;
-  accent: string;
+  tones: Record<Tone, ToneColors>;
 }
 
 export function themeFor(p: Palette, dark: boolean): Theme {
@@ -31,39 +25,27 @@ export function themeFor(p: Palette, dark: boolean): Theme {
     return {
       dark,
       bg: p.night,
-      card: p.card,
+      key: p.card,
       text: FAMILY.cream,
       muted: FAMILY.muted.dark,
-      border: p.border,
       track: p.track,
-      action: FAMILY.accent, // le fond de marque est trop sombre sur la nuit : l'or porte l'action
-      onAction: FAMILY.warmBlack,
-      bar: p.secondary,
-      water: '#2B5F99',
-      waterBack: '#3A78B5',
+      action: FAMILY.accent, // le fond de marque est trop sombre sur la nuit : l'or porte l'accent
       done: '#FFFFFF',
-      success: FAMILY.success.dark,
       error: FAMILY.error.dark,
-      accent: FAMILY.accentWarm,
+      tones: TONES.dark,
     };
   }
   return {
     dark,
     bg: FAMILY.cream,
-    card: FAMILY.light.card,
+    key: FAMILY.light.key,
     text: FAMILY.warmBlack,
     muted: FAMILY.muted.light,
-    border: FAMILY.light.border,
     track: FAMILY.light.track,
     action: p.ground,
-    onAction: '#FFFFFF',
-    bar: p.ground,
-    water: '#8DB2DD',
-    waterBack: '#A9C8EA',
     done: p.ground,
-    success: FAMILY.success.light,
     error: FAMILY.error.light,
-    accent: FAMILY.accent,
+    tones: TONES.light,
   };
 }
 
@@ -83,5 +65,6 @@ export function useTheme(): Theme {
 export const FONT = {
   semibold: 'Raleway_600SemiBold',
   bold: 'Raleway_700Bold',
-  extrabold: 'Raleway_800ExtraBold',
+  /** Tous les chiffres : étroits et gras, donc deux fois plus grands à largeur égale, lisibles téléphone posé par terre. */
+  digits: 'BarlowCondensed_600SemiBold',
 } as const;

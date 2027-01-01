@@ -15,7 +15,7 @@ export const FAMILY = {
   success: { light: '#2F6B4F', dark: '#5FB58A' },
   error: { light: '#B5623B', dark: '#E0906B' },
   muted: { light: '#6B6152', dark: '#B4AC9A' },
-  light: { card: '#FBF7EE', border: '#DDD0B4', track: '#E3D7BC' },
+  light: { key: '#E8DDC6', track: '#DCCFB2' },
 } as const;
 
 /** Couleurs « pigments » communes à la famille (le secondaire se prend parmi elles). */
@@ -132,3 +132,31 @@ export function checkPalette(p: Palette): string[] {
 /** Palette de cette app : violet « prune » (teinte ≈ 272°), secondaire = ciel. Validée par `checkPalette`. */
 const GROUND = '#5C2E8A';
 export const PALETTE: Palette = { ground: GROUND, ...darkSurfaces(GROUND), secondary: PIGMENTS.ciel };
+
+/**
+ * Cadran : une couleur par situation, pour savoir d'un coup d'œil et de loin où on en est. `bar` : anneau ; `water` / `waterBack` : les deux
+ * vagues (le texte du cadran reste lisible dessus, vérifié par `brand.test.ts`).
+ */
+export type Tone = 'base' | 'work' | 'rest' | 'prep' | 'done';
+export interface ToneColors {
+  bar: string;
+  water: string;
+  waterBack: string;
+}
+
+export const TONES: Record<'dark' | 'light', Record<Tone, ToneColors>> = {
+  dark: {
+    base: { bar: PIGMENTS.ciel, water: '#2B5F99', waterBack: '#3A78B5' },
+    work: { bar: FAMILY.accentWarm, water: '#985410', waterBack: '#B36A1E' },
+    rest: { bar: PIGMENTS.ciel, water: '#2B5F99', waterBack: '#3A78B5' },
+    prep: { bar: FAMILY.muted.dark, water: '#5A4A70', waterBack: '#6B5A82' },
+    done: { bar: FAMILY.success.dark, water: '#2F6B4F', waterBack: '#3B8262' },
+  },
+  light: {
+    base: { bar: GROUND, water: '#8DB2DD', waterBack: '#A9C8EA' },
+    work: { bar: '#B35F0E', water: '#F0B872', waterBack: '#F5CD9A' },
+    rest: { bar: '#3A6EA8', water: '#8DB2DD', waterBack: '#A9C8EA' },
+    prep: { bar: FAMILY.neutral, water: '#D3C4A3', waterBack: '#DFD3B8' },
+    done: { bar: FAMILY.success.light, water: '#9CCBB3', waterBack: '#B4D9C6' },
+  },
+};

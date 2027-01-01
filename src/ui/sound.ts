@@ -1,36 +1,44 @@
-/** Sons dans l'app (téléphone) : trois petits fichiers locaux lus par expo-audio. Le mode silencieux de l'iPhone est respecté. */
+/**
+ * Bips joués depuis l'app. Sur Android c'est le téléphone qui les joue (`beepNative`) : ils passent même en silencieux. Ailleurs (iPhone,
+ * Expo Go), de petits fichiers lus par expo-audio, qui ignorent aussi le bouton silencieux de l'iPhone.
+ */
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-
-export type Cue = 'go' | 'end' | 'final';
+import type { Cue } from '../domain/timer';
+import { beepNative } from '../liveTimer';
 
 const SOURCES: Record<Cue, number> = {
+  tick: require('../../assets/sounds/tick.wav'),
   go: require('../../assets/sounds/go.wav'),
+  rest: require('../../assets/sounds/rest.wav'),
+  warn: require('../../assets/sounds/warn.wav'),
   end: require('../../assets/sounds/end.wav'),
   final: require('../../assets/sounds/final.wav'),
 };
 
-const players: Partial<Record<Cue, AudioPlayer>> = {};
-let configured = false;
+let players: Partial<Record<Cue, AudioPlayer>> | null = null;
 
-/** Prépare la lecture (créée une seule fois, au premier besoin : l'app ne charge rien si le son est coupé). */
-export function prepareSound() {
-  if (configured) return;
-  configured = true;
+/** Créés une seule fois, au premier besoin. */
+function load(): Partial<Record<Cue, AudioPlayer>> {
+  if (players) return players;
+  players = {};
   try {
-    // La musique de la salle baisse un instant au lieu de s'arrêter.
-    void setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'duckOthers', shouldPlayInBackground: false }).catch(() => {});
+    // playsInSilentMode : demande de l'utilisateur, « Son » activé = on l'entend. La musique baisse un instant au lieu de s'arrêter.
+    void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers', shouldPlayInBackground: false }).catch(() => {});
     for (const cue of Object.keys(SOURCES) as Cue[]) players[cue] = createAudioPlayer(SOURCES[cue]);
   } catch {
     // pas de son disponible : la vibration et l'affichage suffisent
   }
+  return players;
 }
 
+/** Sans objet sur téléphone (voir `sound.web.ts`). */
+export function prepareSound() {}
+
 export function playCue(cue: Cue) {
-  prepareSound();
+  if (beepNative(cue)) return;
   try {
-    const player = players[cue];
-    if (!player) return;
-    player.seekTo(0).then(() => player.play(), () => player.play());
+    const player = load()[cue];
+    player?.seekTo(0).then(() => player.play(), () => player.play());
   } catch {
     // ignoré
   }

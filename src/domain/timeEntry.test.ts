@@ -33,15 +33,15 @@ describe('saisie de la durée chiffre après chiffre', () => {
     expect(digitsToSeconds('0199')).toBe(60 + 99);
   });
 
-  it('borné à 00:01 – 99:59', () => {
-    expect(digitsToSeconds('')).toBe(1);
-    expect(digitsToSeconds('0000')).toBe(1);
+  it('de 00:00 à 99:59 (le minimum est celui du réglage : un repos peut être nul)', () => {
+    expect(digitsToSeconds('')).toBe(0);
+    expect(digitsToSeconds('0000')).toBe(0);
     expect(digitsToSeconds('9999')).toBe(99 * 60 + 59);
   });
 
   it('affiche une durée en minutes et secondes', () => {
     expect(formatDuration(90)).toBe('01:30');
     expect(formatDuration(5999)).toBe('99:59');
-    expect(formatDuration(0)).toBe('00:01');
+    expect(formatDuration(0)).toBe('00:00');
   });
 });

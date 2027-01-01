@@ -1,6 +1,6 @@
 /**
- * Notification de fin de série par `expo-notifications` : sur Android c'est le SECOURS de l'alarme native (`liveTimer.ts`, qui prévient
- * même app fermée) ; sans module natif (Expo Go, iPhone) c'est elle qui prévient. Programmée auprès du système dès le « Go », donc elle sonne et vibre
+ * Notifications par `expo-notifications` : sur Android c'est le SECOURS du module natif (`liveTimer.ts`) ; sans lui (Expo Go, iPhone)
+ * ce sont elles qui préviennent hors de l'app. Programmées auprès du système dès le « GO », donc elles sonnent et vibrent
  * même si l'app est en arrière-plan, l'écran verrouillé, ou si le système a fermé l'app pour libérer de la mémoire.
  * Le son et la vibration suivent les réglages du téléphone (mode vibreur = vibration seule, mode silencieux = rien).
  * Quand l'app est au premier plan, elle s'affiche de la même façon (bandeau, son et vibration du téléphone) : il ne faut surtout pas
@@ -10,11 +10,10 @@
 import * as Notifications from 'expo-notifications';
 import { Linking, Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
-import { setDoneBody } from './domain/messages';
+import type { SignalSpec } from './domain/session';
 
 const CHANNEL = 'set-end';
 const ID = 'set-end';
-const TITLE = 'Binkām';
 
 export type NotificationStatus = 'unknown' | 'granted' | 'denied';
 
@@ -45,9 +44,13 @@ let hasScheduled = false;
 export async function setupNotifications(): Promise<void> {
   try {
     // App au premier plan : la notification s'affiche quand même (elle n'est programmée que si le bouton est activé), avec bandeau,
-    // son et vibration. Avec `shouldPlaySound: false`, Android la présente en « silencieux » (aucun bandeau) : on ne le met pas.
+    // son et vibration. Avec `shouldPlaySound: false`, Android la présente en « silencieux » (aucun bandeau) : réservé aux changements
+    // d'étape, que l'app ouverte signale déjà elle-même.
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+      handleNotification: async ({ request }) => {
+        const show = request.content.data?.step !== true;
+        return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+      },
     });
     if (Platform.OS === 'android') {
       // Le canal doit exister avant la demande d'autorisation (Android 13+).
@@ -71,7 +74,7 @@ export async function setupNotifications(): Promise<void> {
   }
 }
 
-/** À appeler quand l'utilisateur appuie sur « Démarrer » (la demande s'affiche une seule fois). */
+/** À appeler au « GO » (la demande s'affiche une seule fois). */
 export async function requestNotificationPermission(): Promise<void> {
   try {
     const current = await Notifications.getPermissionsAsync();
@@ -84,38 +87,37 @@ export async function requestNotificationPermission(): Promise<void> {
   }
 }
 
-/** Programme (ou remplace) la notification de fin de la série en cours. */
-export function scheduleSetEnd(endAt: number, setNumber: number, sets: number) {
+/** iOS n'accepte que 64 notifications en attente par app. */
+const MAX_ALERTS = 60;
+
+/** Programme (en remplaçant les précédentes) une notification par changement d'étape et une pour la fin. */
+export function scheduleAlerts(signals: SignalSpec[]) {
   if (status !== 'granted') return;
+  const alerts = signals.filter((s) => s.done || s.live).slice(0, MAX_ALERTS);
   hasScheduled = true;
   enqueue(async () => {
-    await Notifications.cancelScheduledNotificationAsync(ID);
-    if (endAt - Date.now() < 700) return; // trop tard : le décompte dans l'app s'en charge
-    await Notifications.scheduleNotificationAsync({
-      identifier: ID,
-      content: {
-        title: TITLE,
-        body: setDoneBody(setNumber, sets),
-        sound: 'default',
-        priority: Notifications.AndroidNotificationPriority.MAX,
-      },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endAt, channelId: CHANNEL },
-    });
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    for (const [i, { at, live, done }] of alerts.entries()) {
+      if (at - Date.now() < 700) continue; // trop tard : l'app s'en charge
+      await Notifications.scheduleNotificationAsync({
+        identifier: `${ID}-${i}`,
+        content: {
+          title: done?.title ?? live?.title,
+          body: done?.text ?? live?.text,
+          sound: 'default',
+          priority: Notifications.AndroidNotificationPriority.MAX,
+          data: { step: !done }, // changement d'étape : inutile à l'écran quand l'app est ouverte
+        },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
+      });
+    }
   });
 }
 
-export function cancelSetEnd() {
+export function cancelAlerts() {
   if (!hasScheduled) return;
   hasScheduled = false;
-  enqueue(() => Notifications.cancelScheduledNotificationAsync(ID));
-}
-
-/**
- * Retire de la barre la notification de fin de la série précédente.
- * (Pas `dismissAllNotificationsAsync` : sur Android il retirerait aussi le compte à rebours en direct, voir `liveTimer.ts`.)
- */
-export function dismissDelivered() {
-  enqueue(() => Notifications.dismissNotificationAsync(ID));
+  enqueue(() => Notifications.cancelAllScheduledNotificationsAsync());
 }
 
 /** Notifications refusées : ouvre les réglages du téléphone. */
@@ -123,5 +125,5 @@ export function openNotificationSettings() {
   void Linking.openSettings().catch(() => {});
 }
 
-/** Fin de série constatée dans l'app : sur téléphone, la notification programmée s'affiche d'elle-même (rien à faire ici). */
-export function showSetDoneNotification(_setNumber: number, _sets: number) {}
+/** Fin constatée dans l'app : sur téléphone, la notification programmée s'affiche d'elle-même (rien à faire ici). */
+export function showDone(_title: string, _body: string) {}

@@ -1,22 +1,18 @@
-// Génère les trois sons de l'app (assets/sounds/*.wav) : de courtes notes douces, sans aucune source externe.
+// Génère les bips de l'app à partir de src/domain/cues.json (mêmes notes que dans le navigateur, voir src/ui/sound.web.ts) :
+//  - assets/sounds/*.wav : lus par expo-audio (iPhone, Expo Go) ;
+//  - modules/live-timer/.../res/raw/binkam_*.wav : lus par Android lui-même, même app fermée et téléphone en silencieux.
 // Usage : node scripts/make-sounds.mjs   (reproductible : mêmes octets à chaque exécution)
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RATE = 22050;
-const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'sounds');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const CUES = JSON.parse(readFileSync(join(root, 'src/domain/cues.json'), 'utf8'));
+const assets = join(root, 'assets/sounds');
+const raw = join(root, 'modules/live-timer/android/src/main/res/raw');
 
-/** Mêmes notes que le son généré dans le navigateur (src/ui/sound.web.ts). */
-const CUES = {
-  // départ : deux notes montantes, très courtes
-  go: [{ hz: 659.25, at: 0, len: 0.1 }, { hz: 880, at: 0.08, len: 0.16 }],
-  // fin de série : deux notes descendantes
-  end: [{ hz: 987.77, at: 0, len: 0.16 }, { hz: 783.99, at: 0.14, len: 0.28 }],
-  // dernière série : arpège montant
-  final: [{ hz: 783.99, at: 0, len: 0.16 }, { hz: 987.77, at: 0.14, len: 0.16 }, { hz: 1318.51, at: 0.28, len: 0.5 }],
-};
-
+/** Un bip franc (volume plein jusqu'au bout, pas une note qui s'éteint) : il doit percer la musique de la salle. */
 function render(notes) {
   const total = Math.max(...notes.map((n) => n.at + n.len)) + 0.05;
   const samples = new Float32Array(Math.ceil(total * RATE));
@@ -25,13 +21,13 @@ function render(notes) {
     const count = Math.floor(len * RATE);
     for (let i = 0; i < count && start + i < samples.length; i++) {
       const t = i / RATE;
-      const attack = Math.min(1, t / 0.008); // pas de « clic » au début
-      const decay = Math.exp((-5 * i) / count); // s'éteint doucement
-      const tone = Math.sin(2 * Math.PI * hz * t) + 0.25 * Math.sin(4 * Math.PI * hz * t);
-      samples[start + i] += 0.42 * attack * decay * tone;
+      const edge = Math.min(1, t / 0.005, (len - t) / 0.02); // ni « clic » au début, ni à la fin
+      const w = 2 * Math.PI * hz * t;
+      samples[start + i] += edge * (0.72 * Math.sin(w) + 0.14 * Math.sin(2 * w) + 0.12 * Math.sin(3 * w));
     }
   }
-  return samples;
+  const peak = samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  return samples.map((v) => (v / peak) * 0.95); // aussi fort que possible sans saturer
 }
 
 function wav(samples) {
@@ -53,9 +49,12 @@ function wav(samples) {
   return Buffer.concat([head, data]);
 }
 
-mkdirSync(out, { recursive: true });
+mkdirSync(assets, { recursive: true });
+mkdirSync(raw, { recursive: true });
 for (const [name, notes] of Object.entries(CUES)) {
-  const file = wav(render(notes));
-  writeFileSync(join(out, `${name}.wav`), file);
-  console.log(`${name}.wav  ${(file.length / 1024).toFixed(1)} Ko`);
+  const samples = render(notes);
+  const file = wav(samples);
+  writeFileSync(join(assets, `${name}.wav`), file);
+  writeFileSync(join(raw, `binkam_${name}.wav`), file);
+  console.log(`${name}.wav  ${(samples.length / RATE).toFixed(2)} s  ${(file.length / 1024).toFixed(1)} Ko`);
 }

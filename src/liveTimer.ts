@@ -1,42 +1,48 @@
 /**
- * Alarme de fin + compte à rebours persistant (Android), via le module natif local `modules/live-timer` :
- *  - une alarme du système (AlarmManager) affiche la notification de fin (bandeau + son + vibration) à 00:00, même app fermée ;
- *  - un service au premier plan affiche dans la barre de notifications le temps restant qui défile (animé par le système) et
- *    empêche le téléphone de couper l'app en arrière-plan.
- * Sans le module (Expo Go, iPhone, web) tout est sans effet et `startLiveTimer` renvoie false : `useTimer` retombe alors sur la
- * notification programmée d'`expo-notifications`.
+ * Android : toute la séance est confiée au téléphone au « GO » par le module natif local `modules/live-timer` (temps dans la barre, bips
+ * même en silencieux, fin annoncée même app fermée). Sans le module (Expo Go, iPhone, web) tout est sans effet et `startNative` renvoie
+ * false : `session.ts` se débrouille alors avec les sons de l'app et les notifications programmées.
  */
 import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import type { Cue } from './domain/timer';
+import type { SessionSpec } from './domain/session';
 
 type LiveTimerNative = {
-  start(endAt: number, title: string, text: string, endTitle: string, endText: string): boolean;
+  start(json: string): boolean;
   stop(): void;
+  beep(cue: string): boolean;
   isBackgroundUnrestricted(): boolean;
   requestBackgroundUnrestricted(): void;
 };
 
 const native = requireOptionalNativeModule<LiveTimerNative>('LiveTimer');
 
-/**
- * Arme l'alarme de fin et affiche le compte à rebours jusqu'à `endAt` (ms) ; rappelée, elle met tout à jour (horloge déplacée).
- * Renvoie true si l'alarme native est armée (alors la notification programmée d'expo n'est pas nécessaire).
- */
-export function startLiveTimer(endAt: number, title: string, text: string, endTitle: string, endText: string): boolean {
+/** Confie la séance au téléphone ; rappelée, elle remplace la précédente. Renvoie true s'il s'occupe de tout (sons compris). */
+export function startNative(spec: SessionSpec): boolean {
   try {
-    return native?.start(endAt, title, text, endTitle, endText) === true;
+    return native?.start(JSON.stringify(spec)) === true;
   } catch {
     return false;
   }
 }
 
-/** Série arrêtée avant l'heure (appui sur le chrono, réglage modifié, bouton coupé) : plus d'alarme ni de compte à rebours. */
-export function stopLiveTimer() {
+/** Chrono arrêté avant l'heure : plus de bips, de minuterie ni de ligne dans la barre. */
+export function stopNative() {
   try {
     native?.stop();
   } catch {
     // ignoré
+  }
+}
+
+/** Bip immédiat. Renvoie false si le téléphone ne sait pas faire. */
+export function beepNative(cue: Cue): boolean {
+  try {
+    return native?.beep(cue) === true;
+  } catch {
+    return false;
   }
 }
 

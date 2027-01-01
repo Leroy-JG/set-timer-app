@@ -4,7 +4,7 @@
  * Sur iPhone, les notifications ne fonctionnent que pour une PWA ajoutée à l'écran d'accueil.
  */
 import { useSyncExternalStore } from 'react';
-import { setDoneBody } from './domain/messages';
+import type { SignalSpec } from './domain/session';
 
 export type NotificationStatus = 'unknown' | 'granted' | 'denied';
 
@@ -48,22 +48,20 @@ export async function requestNotificationPermission(): Promise<void> {
   refresh();
 }
 
-export function scheduleSetEnd(_endAt: number, _setNumber: number, _sets: number) {}
-export function cancelSetEnd() {}
-export function dismissDelivered() {}
+export function scheduleAlerts(_signals: SignalSpec[]) {}
+export function cancelAlerts() {}
 export function openNotificationSettings() {}
 
-/** Fin de série : notification via le service worker (obligatoire sur Android), même si la page est visible. */
-export function showSetDoneNotification(setNumber: number, sets: number) {
+/** Notification de fin via le service worker (obligatoire sur Android), même si la page est visible. */
+export function showDone(title: string, body: string) {
   try {
     if (status !== 'granted') return;
-    const body = setDoneBody(setNumber, sets);
     const options = { body, icon: 'icon-192.png', tag: 'set-end', renotify: true, vibrate: [300, 150, 300] } as NotificationOptions;
     void navigator.serviceWorker?.ready
-      .then((reg) => reg.showNotification('Binkām', options))
+      .then((reg) => reg.showNotification(title, options))
       .catch(() => {
         try {
-          new Notification('Binkām', options);
+          new Notification(title, options);
         } catch {
           // ignoré
         }

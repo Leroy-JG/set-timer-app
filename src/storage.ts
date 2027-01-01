@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { sanitizePrefs, type Prefs } from './domain/prefs';
-import { sanitizeConfig, type TimerConfig, type TimerState } from './domain/timer';
+import { restoreStore, type Store } from './domain/store';
 
-const CONFIG_KEY = 'st:config:v1';
-const TIMER_KEY = 'st:timer:v1';
+const STORE_KEY = 'st:store:v2';
 const PREFS_KEY = 'st:prefs:v1';
+/** Durée et nombre de séries de la version à un seul écran (jusqu'à 1.3.0), repris dans « Séries ». */
+const LEGACY_CONFIG_KEY = 'st:config:v1';
 
 async function read(key: string): Promise<unknown> {
   try {
@@ -23,22 +24,15 @@ async function write(key: string, value: unknown): Promise<void> {
   }
 }
 
-/** Réglages enregistrés sur l'appareil (jamais envoyés ailleurs). */
-export async function loadConfig(): Promise<TimerConfig> {
-  return sanitizeConfig(await read(CONFIG_KEY));
+/** Tout reste sur l'appareil, jamais envoyé ailleurs. */
+export async function loadStore(): Promise<Store> {
+  const [raw, legacy] = await Promise.all([read(STORE_KEY), read(LEGACY_CONFIG_KEY)]);
+  return restoreStore(raw, legacy, Date.now());
 }
 
-export function saveConfig(config: TimerConfig): Promise<void> {
-  return write(CONFIG_KEY, config);
-}
-
-/** État du chrono, enregistré à chaque changement : il survit à la fermeture de l'app par le système. Validé par `sanitizeState`. */
-export function loadTimer(): Promise<unknown> {
-  return read(TIMER_KEY);
-}
-
-export function saveTimer(state: TimerState): Promise<void> {
-  return write(TIMER_KEY, state);
+/** À chaque changement : l'état survit à la fermeture de l'app par le système. */
+export function saveStore(store: Store): Promise<void> {
+  return write(STORE_KEY, store);
 }
 
 export async function loadPrefs(): Promise<Prefs> {

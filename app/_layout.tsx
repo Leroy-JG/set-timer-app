@@ -1,9 +1,5 @@
-import {
-  Raleway_600SemiBold,
-  Raleway_700Bold,
-  Raleway_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/raleway';
+import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
+import { Raleway_600SemiBold, Raleway_700Bold, useFonts } from '@expo-google-fonts/raleway';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, Text, View } from 'react-native';
@@ -17,9 +13,9 @@ import { ThemeProvider, useTheme } from '../src/ui/theme';
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 32, backgroundColor: '#29143D' }}>
-      <Text style={{ color: '#F4EBD9', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>Oups, un incident est survenu</Text>
-      <Text style={{ color: '#B4AC9A', fontSize: 15, textAlign: 'center' }}>Votre chrono en cours n’est pas perdu.</Text>
-      <Pressable accessibilityRole="button" onPress={retry} style={{ backgroundColor: '#C9A227', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 999 }}>
+      <Text style={{ color: '#F4EBD9', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>Un incident est survenu</Text>
+      <Text style={{ color: '#B4AC9A', fontSize: 15, textAlign: 'center' }}>Le chrono en cours n’est pas perdu.</Text>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ backgroundColor: '#C9A227', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 8 }}>
         <Text style={{ color: '#1C1A17', fontSize: 16, fontWeight: '700' }}>Réessayer</Text>
       </Pressable>
     </View>
@@ -38,9 +34,9 @@ function Themed() {
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
+    BarlowCondensed_600SemiBold,
     Raleway_600SemiBold,
     Raleway_700Bold,
-    Raleway_800ExtraBold,
   });
   // Si la police ne se charge pas, on affiche quand même l'app avec la police système.
   if (!loaded && !error) return null;

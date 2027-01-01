@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Platform, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import type { ToneColors } from '../brand';
 import { useTheme } from './theme';
 
 const NATIVE = Platform.OS !== 'web';
@@ -9,81 +10,44 @@ const NATIVE = Platform.OS !== 'web';
 function wavePath(period: number, amp: number, count: number, height: number) {
   let d = `M0 ${amp} Q ${period / 4} ${-amp} ${period / 2} ${amp}`;
   for (let i = 1; i < count * 2; i++) d += ` T ${(period / 2) * (i + 1)} ${amp}`;
-  return { open: d, closed: `${d} V ${height} H 0 Z` };
-}
-
-const BUBBLES = [
-  { x: 0.24, size: 0.026, ms: 5200, delay: 0 },
-  { x: 0.42, size: 0.018, ms: 7300, delay: 1800 },
-  { x: 0.63, size: 0.03, ms: 6100, delay: 900 },
-  { x: 0.78, size: 0.02, ms: 8600, delay: 3200 },
-];
-
-function Bubble({ d, spec, running, color }: { d: number; spec: (typeof BUBBLES)[number]; running: boolean; color: string }) {
-  const t = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!running) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(spec.delay),
-        Animated.timing(t, { toValue: 1, duration: spec.ms, easing: Easing.linear, useNativeDriver: NATIVE }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [running, t, spec]);
-  const size = Math.max(4, d * spec.size);
-  return (
-    <Animated.View
-      style={{
-        position: 'absolute',
-        left: d * spec.x,
-        top: 0,
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: 1.5,
-        borderColor: color,
-        opacity: t.interpolate({ inputRange: [0, 0.12, 0.85, 1], outputRange: [0, 0.7, 0.7, 0] }),
-        transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [d * 0.92, d * 0.06] }) }],
-      }}
-    />
-  );
+  return `${d} V ${height} H 0 Z`;
 }
 
 /**
- * Eau dans le cadran : un disque rempli d'eau dont le niveau baisse avec le temps restant (pas réaliste, mais on comprend).
- * Deux vagues se déplacent en sens inverse, une ligne claire marque la surface, quelques bulles montent.
- * Tout est animé par le système (pilote natif) : le niveau descend d'un seul geste jusqu'à l'heure de fin, sans redessiner l'écran.
+ * Eau dans le cadran : son niveau est le temps restant (ou le temps passé, pour un chrono qui monte). Deux vagues se croisent à la surface.
+ * Tout est animé par le système (pilote natif) : le niveau va d'un seul geste jusqu'à la fin de l'étape, sans redessiner l'écran.
  */
 export const Water = memo(function Water({
   d,
+  colors,
   running,
-  endAt,
-  totalMs,
-  fraction,
+  startAt,
+  ms,
+  rising,
+  still,
 }: {
   /** Diamètre du disque. */
   d: number;
+  colors: ToneColors;
   running: boolean;
-  /** Heure de fin du décompte (ms) quand il tourne. */
-  endAt: number | null;
-  totalMs: number;
-  /** Niveau fixe (0–1) quand le décompte ne tourne pas. */
-  fraction: number;
+  /** Début de l'étape quand le chrono tourne. */
+  startAt: number | null;
+  /** Durée de l'étape. */
+  ms: number;
+  rising: boolean;
+  /** Niveau (0–1) quand le chrono ne tourne pas. */
+  still: number;
 }) {
   const theme = useTheme();
-  const amp = Math.max(4, d * 0.022);
+  const amp = Math.max(4, d * 0.02);
   const period = d / 2;
   const lift = amp * 0.9; // la vague de derrière dépasse un peu
   const waveH = 2 * amp + lift + 8;
   const empty = d + 2 * amp + lift + 6; // niveau « vide » : les vagues sont entièrement sous le disque
-  const front = useRef(wavePath(period, amp, 4, waveH)).current;
-  const back = useRef(wavePath(period, amp * 1.15, 4, waveH)).current;
 
   const level = useRef(new Animated.Value(empty)).current;
   const driftFront = useRef(new Animated.Value(0)).current;
-  const driftBack = useRef(new Animated.Value(-period)).current;
+  const driftBack = useRef(new Animated.Value(0)).current;
 
   // Au retour au premier plan, le niveau est recalé sur l'heure réelle.
   const [sync, setSync] = useState(0);
@@ -94,60 +58,45 @@ export const Water = memo(function Water({
     return () => sub.remove();
   }, []);
 
-  const fixed = running ? -1 : fraction;
+  const moving = running && startAt !== null && Number.isFinite(ms);
+  const fixed = moving ? -1 : still;
   useEffect(() => {
     level.stopAnimation();
-    if (running && endAt !== null) {
-      const left = Math.max(0, endAt - Date.now());
-      level.setValue(empty * (1 - Math.min(1, left / totalMs)));
-      const anim = Animated.timing(level, { toValue: empty, duration: left, easing: Easing.linear, useNativeDriver: NATIVE });
-      anim.start();
-      return () => anim.stop();
+    const at = (fraction: number) => empty * (1 - Math.min(1, Math.max(0, fraction)));
+    if (!moving || startAt === null) {
+      level.setValue(at(fixed));
+      return;
     }
-    level.setValue(empty * (1 - Math.min(1, Math.max(0, fixed))));
-  }, [level, running, endAt, totalMs, empty, fixed, sync]);
+    const left = Math.max(0, startAt + ms - Date.now());
+    level.setValue(at(rising ? 1 - left / ms : left / ms));
+    const anim = Animated.timing(level, { toValue: at(rising ? 1 : 0), duration: left, easing: Easing.linear, useNativeDriver: NATIVE });
+    anim.start();
+    return () => anim.stop();
+  }, [level, moving, startAt, ms, rising, empty, fixed, sync]);
 
   useEffect(() => {
-    if (!running) return;
-    const a = Animated.loop(Animated.timing(driftFront, { toValue: -period, duration: 3800, easing: Easing.linear, useNativeDriver: NATIVE }));
-    const b = Animated.loop(Animated.timing(driftBack, { toValue: 0, duration: 5600, easing: Easing.linear, useNativeDriver: NATIVE }));
-    a.start();
-    b.start();
-    return () => {
-      a.stop();
-      b.stop();
-    };
-  }, [running, driftFront, driftBack, period]);
+    if (!moving) return;
+    const loop = (value: Animated.Value, duration: number) =>
+      Animated.loop(Animated.timing(value, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: NATIVE }));
+    const anims = [loop(driftFront, 3800), loop(driftBack, 5600)];
+    anims.forEach((a) => a.start());
+    return () => anims.forEach((a) => a.stop());
+  }, [moving, driftFront, driftBack]);
 
-  const crest = theme.dark ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)';
+  const wave = (top: number, color: string, height: number, drift: Animated.Value, from: number, to: number) => (
+    <Animated.View style={{ position: 'absolute', left: -period, top, transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [from, to] }) }] }}>
+      <Svg width={period * 4} height={waveH}>
+        <Path d={wavePath(period, height, 4, waveH)} fill={color} />
+      </Svg>
+    </Animated.View>
+  );
+
   return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        width: d,
-        height: d,
-        borderRadius: d / 2,
-        overflow: 'hidden',
-        backgroundColor: theme.dark ? 'rgba(255,255,255,0.045)' : 'rgba(40,20,60,0.05)',
-      }}
-    >
+    <View pointerEvents="none" style={{ position: 'absolute', width: d, height: d, borderRadius: d / 2, overflow: 'hidden', backgroundColor: theme.key }}>
       <Animated.View style={{ position: 'absolute', left: 0, top: 0, width: d, height: d, transform: [{ translateY: level }] }}>
-        <Animated.View style={{ position: 'absolute', left: -period, top: -(2 * amp + lift), transform: [{ translateX: driftBack }] }}>
-          <Svg width={period * 4} height={waveH}>
-            <Path d={back.closed} fill={theme.waterBack} />
-          </Svg>
-        </Animated.View>
-        <Animated.View style={{ position: 'absolute', left: -period, top: -2 * amp, transform: [{ translateX: driftFront }] }}>
-          <Svg width={period * 4} height={waveH}>
-            <Path d={front.closed} fill={theme.water} />
-            <Path d={front.open} fill="none" stroke={crest} strokeWidth={Math.max(1.5, d * 0.006)} strokeLinecap="round" />
-          </Svg>
-        </Animated.View>
-        <View style={{ position: 'absolute', left: 0, top: 0, width: d, height: empty, backgroundColor: theme.water }} />
-        {BUBBLES.map((spec) => (
-          <Bubble key={spec.x} d={d} spec={spec} running={running} color={crest} />
-        ))}
+        {wave(-(2 * amp + lift), colors.waterBack, amp * 1.15, driftBack, -period, 0)}
+        {wave(-2 * amp, colors.water, amp, driftFront, 0, -period)}
+        <View style={{ position: 'absolute', left: 0, top: 0, width: d, height: empty, backgroundColor: colors.water }} />
       </Animated.View>
     </View>
   );

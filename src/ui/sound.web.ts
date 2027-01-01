@@ -1,12 +1,6 @@
-/** Sons dans l'app (navigateur) : Web Audio, aucun fichier ni connexion. Mêmes notes que scripts/make-sounds.mjs. */
-
-export type Cue = 'go' | 'end' | 'final';
-
-const NOTES: Record<Cue, { hz: number; at: number; len: number }[]> = {
-  go: [{ hz: 659.25, at: 0, len: 0.1 }, { hz: 880, at: 0.08, len: 0.16 }],
-  end: [{ hz: 987.77, at: 0, len: 0.16 }, { hz: 783.99, at: 0.14, len: 0.28 }],
-  final: [{ hz: 783.99, at: 0, len: 0.16 }, { hz: 987.77, at: 0.14, len: 0.16 }, { hz: 1318.51, at: 0.28, len: 0.5 }],
-};
+/** Bips dans le navigateur : Web Audio, aucun fichier ni connexion. Mêmes notes que sur téléphone (`cues.json`). */
+import NOTES from '../domain/cues.json';
+import type { Cue } from '../domain/timer';
 
 let audio: AudioContext | null = null;
 
@@ -41,11 +35,12 @@ export function playCue(cue: Cue) {
       const t = ctx.currentTime + at;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
+      osc.type = 'triangle';
       osc.frequency.value = hz;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.8, t + 0.005);
+      gain.gain.setValueAtTime(0.8, t + len - 0.02);
+      gain.gain.linearRampToValueAtTime(0, t + len);
       osc.connect(gain).connect(ctx.destination);
       osc.start(t);
       osc.stop(t + len + 0.02);
