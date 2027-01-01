@@ -85,7 +85,7 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
   **liste blanche de permissions** : POST_NOTIFICATIONS, VIBRATE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK, ACCESS_NETWORK_STATE, MODIFY_AUDIO_SETTINGS (expo-audio), SCHEDULE_EXACT_ALARM, USE_EXACT_ALARM, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, POST_PROMOTED_NOTIFICATIONS). Signé avec la clé de debug publique
   du modèle Expo sauf si les 4 secrets `ANDROID_*` existent (`scripts/sign-release.py`). Livrer : incrémenter `version` ET `android.versionCode`, puis lancer le workflow avec `publier` coché (accord de l'utilisateur : « c'est à toi de faire en sorte que ça marche ») :
   `gh api -X POST repos/leroy-jg/set-timer-app/actions/workflows/android-apk.yml/dispatches -f ref=BRANCHE -F 'inputs[publier]=true'` → il construit l'APK et publie la release `vX.Y.Z` (≈ 15 min). Une session cloud ne peut pas pousser de tag elle-même (403). **Ne pas renvoyer l'utilisateur vers GitHub** : vérifier le lien, puis le lui donner.
-  **Lien à donner à l'utilisateur** (demande explicite : le téléchargement doit se lancer au clic) : `https://github.com/Leroy-JG/set-timer-app/releases/latest/download/Binkam.apk` (toujours la dernière version ; dépôt public, sans connexion). N'existe pas tant qu'aucune release n'est publiée. Jamais la page d'un run (« Artifacts » : connexion obligatoire, .zip).
+  **Lien à donner à l'utilisateur** (demande explicite : le téléchargement doit se lancer au clic) : `https://github.com/Leroy-JG/set-timer-app/releases/latest/download/Binkam.apk` (toujours la dernière version ; dépôt public, sans connexion). Jamais la page d'un run (« Artifacts » : connexion obligatoire, .zip).
 
 ## Avancement
 - [x] Projet créé (Expo 57, TypeScript strict, expo-router, Vitest), écran unique, palette, icône, PWA
@@ -111,7 +111,8 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
       sonnerie coupée : les 12 bips à l'heure (± 0,04 s) ; appui sur une barre en plein décompte ; app rouverte au bon tour ; GO / pause en rafale sans plantage (dernier run de référence : 53165906763, 0 échec).
       APK : run 53159143198 (commit `9b5e4ea`, rien n'a changé dans l'app depuis).
       « Silencieux » a été simulé par Ne pas déranger : l'émulateur refuse de changer le mode de sonnerie lui-même.
-- [x] v1.5.0 (`versionCode` 6) : mode Fractionné. 95 tests unitaires, parcours Chromium (68 vérifications). Aucun changement natif depuis la 1.4.0.
+- [x] v1.5.0 (`versionCode` 6) : mode Fractionné. 95 tests unitaires, parcours Chromium (68 vérifications). Aucun changement natif depuis la 1.4.0. Émulateur : run 53187237042, 0 échec (l'écran Fractionné n'y est pas parcouru).
+      **Première release publiée** : `v1.5.0` (run 53211344463) ; lien direct vérifié (GET sans connexion, 63 Mo, empreinte identique à celle de GitHub, même signature que la 1.4.0). Un `HEAD` sur ce lien répond 401 : tester avec un vrai téléchargement.
 - [ ] **Pas testé ici sur un vrai téléphone** : écouteurs Bluetooth (canal médias), restrictions de batterie des marques, montres connectées, clavier numérique, geste au doigt sur le cercle, demande d'exemption de batterie, iPhone.
 - [ ] Idées : presets de durée, enchaînement automatique des séries, annuler un appui involontaire sur le chrono, boutons dans la notification, R8 pour alléger encore l'APK (à tester sur téléphone)
 
