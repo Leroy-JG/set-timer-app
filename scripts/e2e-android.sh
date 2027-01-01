@@ -189,30 +189,25 @@ service_state() { a dumpsys activity services "$PKG" 2>/dev/null; }
 alarm_state() { a dumpsys alarm 2>/dev/null | awk '/^  (Removal history|Recent problems|Top Alarms|Alarm Stats):/ {exit} /expo.modules.livetimer.EndReceiver/ {c++} END {print c+0}'; }
 
 wake_screen() { a input keyevent 224; sleep 1; }
-# écran verrouillé = l'écran de verrouillage est affiché (dumpsys window en cite plusieurs fois l'état : un seul « true » suffit) ou la fenêtre
-# au premier plan est celle du système (volet / verrouillage)
-keyguard_showing() {
-  local d
-  d=$(a dumpsys window 2>/dev/null)
-  grep -q 'isKeyguardShowing=true' <<<"$d" || grep -E 'mCurrentFocus' <<<"$d" | grep -qE 'NotificationShade|Keyguard|Bouncer'
-}
-unlock() {
+# Déverrouille et ramène l'app devant. Le code PIN est retiré plutôt que tapé : la saisie rate parfois sur une machine de CI lente, et la
+# sécurité de l'écran n'est pas ce qu'on teste ici. Vérifie que l'app est vraiment au premier plan : sinon les appuis iraient ailleurs.
+open_app() {
   local i
-  for i in 1 2 3; do
-    wake_screen
-    a input swipe $((W / 2)) $((H * 3 / 4)) $((W / 2)) $((H / 4)) 300
-    sleep 2
-    a input text "$PIN"
-    sleep 1
-    a input keyevent 66
-    sleep 3
-    if ! keyguard_showing; then a svc power stayon true; return 0; fi
-  done
-  # dernier recours (la sécurité de l'écran n'est pas ce qu'on teste ici) : on retire le code
+  wake_screen
   a locksettings clear --old "$PIN" >/dev/null 2>&1
-  a wm dismiss-keyguard >/dev/null 2>&1
-  a svc power stayon true
-  sleep 2
+  for i in 1 2 3 4 5 6; do
+    wake_screen
+    a wm dismiss-keyguard >/dev/null 2>&1
+    a cmd statusbar collapse >/dev/null 2>&1
+    a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+    sleep 2
+    if a dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$PKG"; then # écran verrouillé : ce serait la fenêtre du système
+      a svc power stayon true
+      return 0
+    fi
+  done
+  fail "impossible de ramener l'app au premier plan"
+  return 1
 }
 
 # tap_go : trouve le bouton central (GO / terminer) et l'appuie ; remplit GO_X, GO_Y, GO_W
@@ -415,6 +410,8 @@ IMP=$(grep -o 'importance=[0-9]*' <<<"$BLOCK" | head -1 | cut -d= -f2)
 [ "${IMP:-0}" -ge 4 ] && pass "importance ≥ 4 : bandeau et son" || fail "importance trop basse pour un bandeau (${IMP:-?})"
 if a dumpsys notification --noredact | grep -E "mSoundNotificationKey|mVibrateNotificationKey" | grep -q "$PKG|4243"; then
   pass "le système a joué le son / la vibration de la notification de fin"
+elif muted; then
+  pass "sonnerie coupée : la notification de fin est restée muette, seul le bip de l'app doit sonner"
 else
   warn "son / vibration de la notification de fin non confirmés par dumpsys (mSoundNotificationKey)"
 fi
@@ -434,10 +431,7 @@ ui_system lock-end
 ui_has "$OUT/lock-end.xml" "Série 1 sur 4 terminée" >/dev/null && pass "la notification de fin est lisible sur l'écran verrouillé" || warn "texte de fin non repéré sur l'écran verrouillé (voir 06-ecran-verrouille-apres-fin.png)"
 
 step "7. Retour dans l'app"
-unlock
-a cmd statusbar collapse >/dev/null 2>&1
-a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-sleep 3
+open_app
 shot 07-app-apres-fin
 ui app-after-end
 ui_texts "$OUT/app-after-end.xml" "$PKG" | tee -a "$OUT/summary.txt"
@@ -493,9 +487,7 @@ if UI_TRIES=1 ui_system shade2 && out=$(bounds "$OUT/shade2.xml" text "Série 4 
 else
   warn "ligne du compte à rebours introuvable dans le volet pour le balayage (voir shade2.xml)"
 fi
-a cmd statusbar collapse >/dev/null 2>&1
-a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-sleep 2
+open_app
 
 step "11. Appui sur une barre, puis Tabata hors de l'app"
 a input tap "$BAR2_X" "$BAR2_Y" # quel que soit l'état du chrono, on revient à la série 2, à l'arrêt
@@ -553,9 +545,7 @@ else
   fail "Tabata hors de l'app : bips manquants ou en retard (voir beeps-tabata.txt)"
 fi
 assert_notif "$OUT/tabata.txt" 4242 "Tabata : la barre de notifications suit les étapes" "channel=set-live" "Tour 2 sur 8"
-unlock
-a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-sleep 2
+open_app
 shot 11-tabata-retour
 tap_center # pause : l'écran devient immobile, on peut le lire
 sleep 2
