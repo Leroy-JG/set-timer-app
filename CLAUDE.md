@@ -6,8 +6,8 @@ Ce fichier est lu automatiquement par Claude Code à chaque session : le tenir �
 Chronos d'entraînement pour la salle de sport (séries, Tabata, EMOM…). Nom affiché : **« Binkām »** (décidé par l'utilisateur ; dépôt / slug Expo : `set-timer-app`, identifiant `com.binkam.app`, schéma `binkam`). Solo, hors ligne, sans compte, Android + iPhone (+ PWA).
 Application « sœur » d'Alam (`leroy-jg/multi-level-progress-app`) : même famille de marque, même pile technique.
 
-## L'app (1.4.0)
-Un même écran pour **neuf chronos**, choisis dans un **menu déroulant** en haut à gauche (demande utilisateur : « chaque écran est un nouveau type de chrono ») : Séries (le principal), Tabata, Tabata avancé, EMOM, AMRAP, For Time, Pyramide, Boxe, Chronomètre.
+## L'app (1.5.0)
+Un même écran pour **dix chronos**, choisis dans un **menu déroulant** en haut à gauche (demande utilisateur : « chaque écran est un nouveau type de chrono ») : Séries (le principal), Tabata, Tabata avancé, Fractionné, EMOM, AMRAP, For Time, Pyramide, Boxe, Chronomètre.
 De haut en bas : nom de l'écran (menu) + chrono qui tourne ailleurs s'il y en a un, **réglages**, **cadran**, **trois boutons** Son / Notifs / Écran (sous le cercle, à bascule, mémorisés `st:prefs:v1`, tous activés par défaut), **compteur**, **barres**.
 Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
 
@@ -18,6 +18,8 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
 2. **Cadran** : anneau + **eau** qui baisse (elle monte pour un chrono qui monte) ; « **GO** » à l'arrêt, puis le temps ; au-dessus ce qui se passe (Effort, Repos, Mise en place, En pause), en dessous « Série 2 sur 4 ».
    - **Séries** : chaque série attend son « GO » ; un appui pendant le décompte la **termine et la compte**. **Pas de pause** (décision utilisateur). Entre deux séries le chrono reste à 00:00.
    - **Les autres** s'enchaînent seuls : « GO » → 10 s de mise en place (réglable dans Tabata avancé) → étapes ; un appui = **pause / reprise**. Bouton « recommencer » dans le coin bas droit du cadran quand c'est en pause ou placé plus loin que le début ; « tour » dans le coin bas gauche (Chronomètre).
+   - **Fractionné** (demande utilisateur, 1.5.0 ; course) : échauffement → fractions rapide / récup, en une ou plusieurs séries → retour au calme. « GO » lance l'échauffement tout de suite ; **appuyer sur la barre 1 le saute** ; « recommencer » y revient.
+     Échauffement et retour au calme sont hors des barres (`step` -1 et `stepCount`). « Entre séries » n'apparaît qu'à partir de deux séries (`Field.when`).
    - **Glisser sur l'anneau** (Séries seulement) déplace l'horloge : point touché = part **écoulée** (2 min → un quart du cercle = 1:30), jamais moins de 1 s restante (`seek`, `angleFraction`, `unwrapFraction`).
 3. **Barres** en bas, toute la largeur, une par série / tour, blanches quand c'est fait, celle en cours se remplit. **Appuyer sur une barre y va directement** (demande utilisateur) : chrono remis à zéro, « Série 2 sur 4 », en attente du « GO » (`jumpTo`).
    Zone touchable de 48 px de haut. Tabata avancé : une rangée pour les blocs, une pour les tours. Pyramide : hauteur des barres = durée de l'effort.
@@ -70,7 +72,7 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
 - Textes de l'app : courts, factuels, sans exclamation ni tutoiement / vouvoiement.
 
 ## Architecture
-- `src/domain/timer.ts` : **moteur unique** — un programme (`Plan` : suite d'étapes) + un état (`Run`), l'heure passée en paramètre ; signaux à venir (`signals`). `modes.ts` : les neuf chronos (réglages → programme) ; **ajouter un chrono = ajouter une entrée dans `MODES`**.
+- `src/domain/timer.ts` : **moteur unique** — un programme (`Plan` : suite d'étapes) + un état (`Run`), l'heure passée en paramètre ; signaux à venir (`signals`). `modes.ts` : les dix chronos (réglages → programme) ; **ajouter un chrono = ajouter une entrée dans `MODES`**.
   `store.ts` : état de toute l'app (écran, réglages, états, compteurs, tours) ; `messages.ts` : textes ; `session.ts` : séance confiée au téléphone ; `timeEntry.ts`, `prefs.ts`.
 - `src/ui/useTimers.ts` : gestes, passage d'étape, écran allumé, enregistrement. `src/session.ts` : qui prévient (téléphone ou app). `src/ui/sound(.web).ts`, `src/notifications(.web).ts`, `src/liveTimer(.web).ts`.
 - Composants (`src/ui`) : `Menu` (en-tête + menu), `Fields`, `Dial` (textes et coins) → `Ring` (anneau, geste `PanResponder`, centre mesuré à l'avance) → `Water`, `Toggles`, `Counter`, `Bars`, `Laps`, `Key` (touche), `icons`. `app/index.tsx` : mise en page (le cadran prend la hauteur que les autres laissent).
@@ -81,7 +83,8 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
 - PWA sur GitHub Pages : `.github/workflows/pages.yml` (sur push `main`) ; Pages est activé (Source : GitHub Actions) et le déploiement de la 1.2.1 a réussi (run 36851186626). Adresse attendue : `https://leroy-jg.github.io/set-timer-app/` (non ouverte depuis le cloud, proxy).
 - APK Android : `.github/workflows/android-apk.yml` (à la main ou tag `v*`) → artefact `Binkam-apk` (`Binkam.apk`). Contrôles : manifeste (INTERNET retiré, `allowBackup=false`) puis APK final (`aapt2`,
   **liste blanche de permissions** : POST_NOTIFICATIONS, VIBRATE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK, ACCESS_NETWORK_STATE, MODIFY_AUDIO_SETTINGS (expo-audio), SCHEDULE_EXACT_ALARM, USE_EXACT_ALARM, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, POST_PROMOTED_NOTIFICATIONS). Signé avec la clé de debug publique
-  du modèle Expo sauf si les 4 secrets `ANDROID_*` existent (`scripts/sign-release.py`). Livrer : incrémenter `version` ET `android.versionCode`.
+  du modèle Expo sauf si les 4 secrets `ANDROID_*` existent (`scripts/sign-release.py`). Livrer : incrémenter `version` ET `android.versionCode`, puis pousser le tag `vX.Y.Z` : le workflow construit l'APK et le joint à une release.
+  **Lien à donner à l'utilisateur** (demande explicite : le téléchargement doit se lancer au clic) : `https://github.com/Leroy-JG/set-timer-app/releases/download/vX.Y.Z/Binkam.apk` (dépôt public, sans connexion). Jamais la page d'un run (« Artifacts » : connexion obligatoire, .zip).
 
 ## Avancement
 - [x] Projet créé (Expo 57, TypeScript strict, expo-router, Vitest), écran unique, palette, icône, PWA
@@ -107,6 +110,7 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
       sonnerie coupée : les 12 bips à l'heure (± 0,04 s) ; appui sur une barre en plein décompte ; app rouverte au bon tour ; GO / pause en rafale sans plantage (dernier run de référence : 53165906763, 0 échec).
       APK : run 53159143198 (commit `9b5e4ea`, rien n'a changé dans l'app depuis).
       « Silencieux » a été simulé par Ne pas déranger : l'émulateur refuse de changer le mode de sonnerie lui-même.
+- [x] v1.5.0 (`versionCode` 6) : mode Fractionné. 95 tests unitaires, parcours Chromium (68 vérifications). Aucun changement natif depuis la 1.4.0.
 - [ ] **Pas testé ici sur un vrai téléphone** : écouteurs Bluetooth (canal médias), restrictions de batterie des marques, montres connectées, clavier numérique, geste au doigt sur le cercle, demande d'exemption de batterie, iPhone.
 - [ ] Idées : presets de durée, enchaînement automatique des séries, annuler un appui involontaire sur le chrono, boutons dans la notification, R8 pour alléger encore l'APK (à tester sur téléphone)
 

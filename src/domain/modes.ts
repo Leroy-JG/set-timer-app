@@ -1,7 +1,7 @@
 import { clamp, MAX_SECONDS, type Plan, type Segment } from './timer';
 
 /** Les écrans de l'app. Chacun décrit ses réglages et en tire un programme pour le moteur (`timer.ts`). */
-export type ModeId = 'series' | 'tabata' | 'tabata-plus' | 'emom' | 'amrap' | 'for-time' | 'pyramide' | 'boxe' | 'chrono';
+export type ModeId = 'series' | 'tabata' | 'tabata-plus' | 'fractionne' | 'emom' | 'amrap' | 'for-time' | 'pyramide' | 'boxe' | 'chrono';
 
 export interface Field {
   key: string;
@@ -13,6 +13,8 @@ export interface Field {
   /** Pas des touches − et +. */
   step: number;
   initial: number;
+  /** Réglage montré seulement quand il sert à quelque chose. */
+  when?: (c: Config) => boolean;
 }
 
 /** Réglages d'un écran : une valeur par champ. */
@@ -26,6 +28,8 @@ export interface Mode {
   fields: Field[];
   /** Comment s'appelle une barre (« Série 2 sur 4 »). null : pas de barres. */
   stepName: string | null;
+  /** Comment s'appelle un groupe de barres, « bloc » par défaut. */
+  blockName?: string;
   /** Nom d'un effort, affiché en grand pendant qu'il tourne. null : rien à distinguer. */
   workName: string | null;
   plan: (c: Config) => Plan;
@@ -51,7 +55,7 @@ function makePlan(segments: Segment[], extra: Partial<Plan> = {}): Plan {
 }
 
 /** Efforts séparés par des repos ; pas de repos après le dernier. `pause` : repos entre deux blocs. */
-function intervals(work: number, rest: number, rounds: number, blocks = 1, pause = 0): Segment[] {
+function intervals(work: number, rest: number, rounds: number, blocks = 1, pause = 0, names: { rest?: string; pause?: string } = {}): Segment[] {
   const out: Segment[] = [];
   const total = rounds * blocks;
   for (let step = 0; step < total; step++) {
@@ -59,7 +63,8 @@ function intervals(work: number, rest: number, rounds: number, blocks = 1, pause
     if (step === total - 1) break;
     const long = (step + 1) % rounds === 0;
     const ms = (long ? pause : rest) * 1000;
-    if (ms > 0) out.push({ kind: 'rest', ms, step, ...(long ? { long } : null) });
+    const name = long ? names.pause : names.rest;
+    if (ms > 0) out.push({ kind: 'rest', ms, step, ...(name ? { name } : null) });
   }
   return out;
 }
@@ -104,11 +109,36 @@ export const MODES: readonly Mode[] = [
     stepName: 'Tour',
     workName: 'Effort',
     plan: (c) =>
-      makePlan(intervals(v(c, 'work'), v(c, 'rest'), v(c, 'rounds'), v(c, 'blocks'), v(c, 'pause')), {
+      makePlan(intervals(v(c, 'work'), v(c, 'rest'), v(c, 'rounds'), v(c, 'blocks'), v(c, 'pause'), { pause: 'Pause entre blocs' }), {
         prepMs: v(c, 'prep') * 1000,
         rounds: v(c, 'rounds'),
         blocks: v(c, 'blocks'),
       }),
+  },
+  {
+    id: 'fractionne',
+    name: 'Fractionné',
+    hint: 'Rapide puis récup, avec échauffement',
+    fields: [
+      time('work', 'Rapide', 30),
+      time('rest', 'Récup', 30, 5, 0),
+      count('rounds', 'Fractions', 10, 30),
+      count('blocks', 'Séries', 1, 10),
+      time('warm', 'Échauffement', 10 * 60, 60, 0),
+      time('cool', 'Retour au calme', 5 * 60, 60, 0),
+      { ...time('pause', 'Entre séries', 3 * 60, 30, 0), when: (c) => v(c, 'blocks') > 1 },
+    ],
+    stepName: 'Fraction',
+    blockName: 'série',
+    workName: 'Rapide',
+    plan: (c) => {
+      const [rounds, blocks] = [v(c, 'rounds'), v(c, 'blocks')];
+      const segments = intervals(v(c, 'work'), v(c, 'rest'), rounds, blocks, v(c, 'pause'), { rest: 'Récup', pause: 'Entre séries' });
+      // en dehors des barres : appuyer sur la barre 1 passe directement aux fractions
+      if (v(c, 'warm') > 0) segments.unshift({ kind: 'prep', ms: v(c, 'warm') * 1000, step: -1, name: 'Échauffement' });
+      if (v(c, 'cool') > 0) segments.push({ kind: 'rest', ms: v(c, 'cool') * 1000, step: rounds * blocks, name: 'Retour au calme' });
+      return makePlan(segments, { rounds, blocks });
+    },
   },
   {
     id: 'emom',
@@ -183,6 +213,9 @@ export function modeOf(id: ModeId): Mode {
 }
 
 export const isModeId = (raw: unknown): raw is ModeId => MODE_IDS.includes(raw as ModeId);
+
+/** Réglages à montrer, dans l'ordre. */
+export const visibleFields = (mode: Mode, c: Config) => (mode.fields.some((f) => f.when) ? mode.fields.filter((f) => !f.when || f.when(c)) : mode.fields);
 
 export const clampField = (field: Field, value: number) =>
   clamp(Math.round(Number.isFinite(value) ? value : field.initial), field.min, field.max);

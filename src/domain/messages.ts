@@ -6,19 +6,18 @@ export interface Message {
   body: string;
 }
 
-/** « Tour 3 sur 8 », « Tour 3 sur 8 · bloc 2 sur 3 ». Vide pour un chrono sans barres. */
+/** « Tour 3 sur 8 », « Tour 3 sur 8 · bloc 2 sur 3 ». Vide pour un chrono sans barres, un échauffement ou un retour au calme. */
 export function stepLabel(mode: Mode, plan: Plan, step: number): string {
-  if (!mode.stepName) return '';
+  if (!mode.stepName || step < 0 || step >= stepCount(plan)) return '';
   const label = `${mode.stepName} ${(step % plan.rounds) + 1} sur ${plan.rounds}`;
-  return plan.blocks > 1 ? `${label} · bloc ${Math.floor(step / plan.rounds) + 1} sur ${plan.blocks}` : label;
+  return plan.blocks > 1 ? `${label} · ${mode.blockName ?? 'bloc'} ${Math.floor(step / plan.rounds) + 1} sur ${plan.blocks}` : label;
 }
 
 /** Nom de ce qui se passe : « Effort », « Repos », « Mise en place »… Vide s'il n'y a rien à distinguer. */
 export function kindLabel(mode: Mode, plan: Plan, index: number, prep: boolean): string {
   if (prep) return 'Mise en place';
   const segment = plan.segments[index];
-  if (segment?.kind === 'rest') return segment.long ? 'Pause entre blocs' : 'Repos';
-  return mode.workName ?? '';
+  return segment?.name ?? (segment?.kind === 'rest' ? 'Repos' : (mode.workName ?? ''));
 }
 
 /** Ligne du compte à rebours dans la barre de notifications pendant l'étape `index`. */

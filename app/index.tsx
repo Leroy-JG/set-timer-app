@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { modeOf, type ModeId } from '../src/domain/modes';
+import { modeOf, visibleFields, type ModeId } from '../src/domain/modes';
 import { planOf } from '../src/domain/store';
 import { requestBackgroundUnrestricted, useBackgroundRestricted } from '../src/liveTimer';
 import { openNotificationSettings, useNotificationStatus } from '../src/notifications';
@@ -60,15 +60,18 @@ export default function TimerScreen() {
     requestBackgroundUnrestricted();
   }, []);
 
+  const mode = modeOf(store.mode);
+  const config = store.configs[mode.id];
+  const fields = useMemo(() => visibleFields(mode, config), [mode, config]);
+
   if (!t.ready) return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
 
-  const mode = modeOf(store.mode);
   const plan = planOf(store, mode.id);
   const run = store.runs[mode.id];
 
   // Le cadran prend toute la place que les autres laissent, pour que l'écran tienne sans défiler.
   const column = Math.min(width, 520) - 40;
-  const others = HEADER + fieldsHeight(mode.fields.length) + 2 * CONTROLS + barsHeight(mode, plan) + GAP * (3 + (mode.fields.length ? 1 : 0) + (mode.stepName ? 1 : 0));
+  const others = HEADER + fieldsHeight(fields.length) + 2 * CONTROLS + barsHeight(mode, plan) + GAP * (3 + (fields.length ? 1 : 0) + (mode.stepName ? 1 : 0));
   const size = Math.round(Math.max(220, Math.min(column, 400, height - insets.top - insets.bottom - TOP - BOTTOM - others)));
 
   const native = Platform.OS !== 'web';
@@ -93,7 +96,7 @@ export default function TimerScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Header store={store} running={running} open={menu} onToggle={toggleMenu} onSelect={select} />
-        {mode.fields.length ? <Fields key={mode.id} fields={mode.fields} config={store.configs[mode.id]} onSet={t.set} onNudge={t.nudge} /> : null}
+        {fields.length ? <Fields key={mode.id} fields={fields} config={config} onSet={t.set} onNudge={t.nudge} /> : null}
         <View style={{ flexGrow: 1, justifyContent: 'center' }}>
           <Dial mode={mode} plan={plan} run={run} size={size} onPress={t.press} onSeek={t.seekTo} onReset={t.reset} onLap={t.lap} />
         </View>

@@ -14,15 +14,18 @@ export interface Segment {
   kind: Kind;
   /** Durée ; `Infinity` pour un chronomètre libre. */
   ms: number;
-  /** Barre du bas à laquelle l'étape appartient (0 = la première). Un repos appartient à l'effort qui le précède. */
+  /**
+   * Barre du bas à laquelle l'étape appartient (0 = la première). Un repos appartient à l'effort qui le précède. Hors des barres : -1 pour
+   * un échauffement, le nombre de barres pour un retour au calme.
+   */
   step: number;
-  /** Repos entre deux blocs. */
-  long?: boolean;
+  /** Nom particulier (« Échauffement », « Pause entre blocs »…), sinon celui du genre d'étape. */
+  name?: string;
 }
 
 export interface Plan {
   segments: Segment[];
-  /** Temps pour se mettre en place après « GO » (0 = départ immédiat). */
+  /** Temps pour se mettre en place après « GO », avant un effort (0 = départ immédiat). */
   prepMs: number;
   /** true : chaque étape attend un « GO » et un appui la termine. false : tout s'enchaîne et un appui met en pause. */
   manual: boolean;
@@ -75,13 +78,14 @@ export function remainingMs(plan: Plan, run: Run, now: number): number {
 
 /** Barres déjà faites. */
 export function completedSteps(plan: Plan, run: Run): number {
-  return run.phase === 'done' ? stepCount(plan) : currentSegment(plan, run).step;
+  return run.phase === 'done' ? stepCount(plan) : Math.max(0, currentSegment(plan, run).step);
 }
 
 /** Part faite de la barre en cours (0–1). Pour un effort suivi d'un repos, la barre couvre les deux. */
 export function stepProgress(plan: Plan, run: Run, now: number): number {
   if (run.phase === 'done' || run.phase === 'idle' || run.prep) return 0;
   const { step } = currentSegment(plan, run);
+  if (step < 0 || step >= stepCount(plan)) return 0; // échauffement, retour au calme
   let total = 0;
   let past = 0;
   plan.segments.forEach((s, i) => {
@@ -102,7 +106,8 @@ export function start(plan: Plan, run: Run, now: number): Run {
   if (run.phase === 'running') return run;
   if (run.phase === 'paused') return { ...run, phase: 'running', startAt: now - run.elapsedMs, elapsedMs: 0 };
   const index = run.phase === 'done' ? 0 : run.index;
-  return { phase: 'running', index, prep: plan.prepMs > 0, startAt: now, elapsedMs: 0 };
+  const prep = plan.prepMs > 0 && plan.segments[index]?.kind === 'work'; // pas besoin de se préparer à s'échauffer
+  return { phase: 'running', index, prep, startAt: now, elapsedMs: 0 };
 }
 
 export function pause(plan: Plan, run: Run, now: number): Run {
@@ -146,10 +151,10 @@ export function press(plan: Plan, run: Run, now: number): Run {
   return plan.manual ? finishStep(plan, run) : pause(plan, run, now);
 }
 
-/** Appui sur une barre : on se place au début de cette étape, chrono remis à sa durée pleine, en attente du « GO ». */
+/** Appui sur une barre : on se place au début de son effort, chrono remis à sa durée pleine, en attente du « GO ». */
 export function jumpTo(plan: Plan, step: number): Run {
   const wanted = clamp(Math.round(step), 0, stepCount(plan) - 1);
-  return { ...INITIAL_RUN, index: Math.max(0, plan.segments.findIndex((s) => s.step === wanted)) };
+  return { ...INITIAL_RUN, index: Math.max(0, plan.segments.findIndex((s) => s.step === wanted && s.kind === 'work')) };
 }
 
 /** Un autre chrono démarre : celui-ci s'arrête sans rien perdre (un programme manuel n'a pas de pause : il revient au début de l'étape). */

@@ -85,7 +85,7 @@ export const Bars = memo(function Bars({ mode, plan, run, onJump }: { mode: Mode
     <View style={{ alignSelf: 'stretch' }}>
       {blocks > 1 ? (
         <Row
-          name="Bloc"
+          name={mode.blockName ?? 'bloc'}
           total={blocks}
           done={finished ? blocks : block}
           progress={(inBlock + progress) / rounds}

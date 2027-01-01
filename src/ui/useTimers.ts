@@ -5,7 +5,7 @@ import { modeOf, nudge as nudged, type ModeId } from '../domain/modes';
 import { DEFAULT_PREFS, type Prefs } from '../domain/prefs';
 import { sessionSpec } from '../domain/session';
 import { keepOnly, MAX_LAPS, planOf, restoreStore, runningMode, setConfig, setCount, setRun, type Store } from '../domain/store';
-import { advance, elapsedMs, jumpTo, press as pressed, remainingMs, seek, type Run } from '../domain/timer';
+import { advance, elapsedMs, INITIAL_RUN, jumpTo, press as pressed, remainingMs, seek, type Run } from '../domain/timer';
 import { requestNotificationPermission, setupNotifications, useNotificationStatus } from '../notifications';
 import { armSession, disarmSession } from '../session';
 import { loadPrefs, loadStore, savePrefs, saveStore } from '../storage';
@@ -131,7 +131,7 @@ export function useTimers() {
     const after = pressed(plan, before, now);
     prepareSound(); // les navigateurs n'autorisent le son qu'après un geste
     if (after.phase === 'running') {
-      if (prefsRef.current.sound) playCue(after.prep || plan.segments[after.index]?.kind === 'rest' ? 'tick' : 'go');
+      if (prefsRef.current.sound) playCue(!after.prep && plan.segments[after.index]?.kind === 'work' ? 'go' : 'tick');
       if (prefsRef.current.notifications) void requestNotificationPermission();
       if (runningMode(s)) disarmSession(); // un autre chrono tournait
       change(keepOnly(setRun(s, id, after), id, now));
@@ -153,7 +153,7 @@ export function useTimers() {
 
   const reset = useCallback(() => {
     const s = storeRef.current;
-    change({ ...setRun(s, s.mode, jumpTo(planOf(s, s.mode), 0)), ...(s.mode === 'chrono' ? { laps: [] } : null) });
+    change({ ...setRun(s, s.mode, INITIAL_RUN), ...(s.mode === 'chrono' ? { laps: [] } : null) });
   }, [change]);
 
   /** Appui ou glissement sur le cercle : `elapsed` (0–1) = part écoulée. */

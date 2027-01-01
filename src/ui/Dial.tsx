@@ -24,7 +24,7 @@ function texts(mode: Mode, plan: Plan, run: Run, now: number): { above: string; 
   if (run.phase === 'done') return { above: '', main: 'GO', below: 'Terminé' };
   if (run.phase === 'idle') {
     const length = Number.isFinite(total) ? formatTime(total) : '';
-    return { above: '', main: 'GO', below: plan.manual || segment.step > 0 ? step : mode.stepName ? `${length} au total` : length };
+    return { above: '', main: 'GO', below: plan.manual || run.index > 0 ? step : mode.stepName ? `${length} au total` : length };
   }
   const rising = plan.countUp && !run.prep;
   return {
@@ -62,6 +62,8 @@ export const Dial = memo(function Dial({
   const { above, main, below } = texts(mode, plan, run, now);
   const go = main === 'GO';
   const label = running ? (plan.manual ? 'Terminer la série' : 'Mettre en pause') : run.phase === 'paused' ? 'Reprendre' : 'Go, lancer le chrono';
+  // Petit cadran : ses coins ne suffisent plus, les boutons s'écartent un peu pour ne pas toucher l'anneau.
+  const aside = -Math.max(0, (CORNER - size * 0.17) * 1.6);
   const started = run.phase === 'paused' || (run.phase === 'idle' && run.index > 0);
 
   return (
@@ -101,17 +103,19 @@ export const Dial = memo(function Dial({
           >
             {main}
           </Text>
-          <Text numberOfLines={1} style={[styles.line, { color: theme.text, fontSize: size * 0.05, lineHeight: size * 0.085 }]}>
+          <Text numberOfLines={1} style={[styles.line, { color: theme.text, fontSize: size * (below.length > 30 ? 0.042 : 0.05), lineHeight: size * 0.085 }]}>
             {below}
           </Text>
         </Pressable>
       </Ring>
       {/* Dans les coins laissés libres par le cercle, et seulement quand ils servent. */}
-      {mode.id === 'chrono' && running ? <Key icon="lap" label="Noter un tour" onPress={onLap} style={[styles.corner, { left: 0 }]} /> : null}
-      {!plan.manual && started ? <Key icon="reset" label="Recommencer depuis le début" onPress={onReset} style={[styles.corner, { right: 0 }]} /> : null}
+      {mode.id === 'chrono' && running ? <Key icon="lap" label="Noter un tour" onPress={onLap} style={[styles.corner, { left: aside }]} /> : null}
+      {!plan.manual && started ? <Key icon="reset" label="Recommencer depuis le début" onPress={onReset} style={[styles.corner, { right: aside }]} /> : null}
     </View>
   );
 });
+
+const CORNER = 48;
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
@@ -122,5 +126,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     ...(Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as object) : { includeFontPadding: false }),
   },
-  corner: { position: 'absolute', bottom: 0, width: 48, height: 48, borderRadius: 24 },
+  corner: { position: 'absolute', bottom: 0, width: CORNER, height: CORNER, borderRadius: CORNER / 2 },
 });
