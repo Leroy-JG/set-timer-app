@@ -1,0 +1,21 @@
+ACTIVITY MANAGER SERVICES (dumpsys activity services)
+  User 0 active services:
+  * ServiceRecord{306f8cd u0 com.binkam.app/expo.modules.livetimer.TimerService}
+    intent={cmp=com.binkam.app/expo.modules.livetimer.TimerService}
+    packageName=com.binkam.app
+    processName=com.binkam.app
+    baseDir=/data/app/~~7VAxHDIffkaaJ6IrNO2cMg==/com.binkam.app-FgeZKpnmI9ylSMBCB8KFbQ==/base.apk
+    dataDir=/data/user/0/com.binkam.app
+    app=ProcessRecord{fa157fd 4274:com.binkam.app/u0a192}
+    mAllowWhileInUsePermissionInFgsReason=PROC_STATE_TOP
+    allowUiJobScheduling=true
+    recentCallingPackage=com.binkam.app
+    recentCallingUid=10192
+    allowStartForeground=PROC_STATE_TOP
+    startForegroundCount=1
+    infoAllowStartForeground=[callingPackage: com.binkam.app; callingUid: 10192; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=com.binkam.app/expo.modules.livetimer.TimerService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+    isForeground=true foregroundId=4242 types=40000000 foregroundNoti=Notification(channel=set-live shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x6a color=0xff5c2e8a category=progress vis=PUBLIC)
+    createTime=-5s592ms startingBgTimeout=--
+    lastActivity=-5s590ms restartTime=-5s590ms createdFromFg=true
+    startRequested=true delayedStop=false stopIfKilled=true callStart=true lastStartId=1
+ startCommandResult=2

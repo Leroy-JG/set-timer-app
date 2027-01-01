@@ -1,0 +1,5 @@
+[V] will control stream=2 (STREAM_RING)
+[V] will set volume to index=0
+[V] Connecting to AudioService
+après volume de sonnerie à 0 : Ringer mode:  - mode (internal) = NORMAL - mode (external) = NORMAL - zen mode:ZEN_MODE_OFF - ringer mode affected streams = 0x1a6 (STREAM_SYSTEM,STREAM_RING,STREAM_NOTIFICATION,STREAM_SYSTEM_ENFORCED,STREAM_DTMF) 
+après Ne pas déranger : Ringer mode:  - mode (internal) = NORMAL - mode (external) = SILENT - zen mode:ZEN_MODE_IMPORTANT_INTERRUPTIONS - ringer mode affected streams = 0x1a6 (STREAM_SYSTEM,STREAM_RING,STREAM_NOTIFICATION,STREAM_SYSTEM_ENFORCED,STREAM_DTMF) 

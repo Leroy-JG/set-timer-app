@@ -1,0 +1,2 @@
+   sons relevés : 13 (13 attendus au moins)
+   écart de chaque bip avec l'heure attendue (s) : [-0.01, -0.01, -0.01, -0.01, -0.0, -0.01, -0.01, -0.01, -0.01, -0.01, -0.01, -0.01]
