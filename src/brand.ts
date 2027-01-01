@@ -147,14 +147,14 @@ export interface ToneColors {
 export const TONES: Record<'dark' | 'light', Record<Tone, ToneColors>> = {
   dark: {
     base: { bar: PIGMENTS.ciel, water: '#2B5F99', waterBack: '#3A78B5' },
-    work: { bar: FAMILY.accentWarm, water: '#985410', waterBack: '#B36A1E' },
+    work: { bar: PIGMENTS.cornaline, water: '#A8431C', waterBack: '#BF5527' },
     rest: { bar: PIGMENTS.ciel, water: '#2B5F99', waterBack: '#3A78B5' },
     prep: { bar: FAMILY.muted.dark, water: '#5A4A70', waterBack: '#6B5A82' },
     done: { bar: FAMILY.success.dark, water: '#2F6B4F', waterBack: '#3B8262' },
   },
   light: {
     base: { bar: GROUND, water: '#8DB2DD', waterBack: '#A9C8EA' },
-    work: { bar: '#B35F0E', water: '#F0B872', waterBack: '#F5CD9A' },
+    work: { bar: '#B5481C', water: '#F2AE8A', waterBack: '#F7C6AC' },
     rest: { bar: '#3A6EA8', water: '#8DB2DD', waterBack: '#A9C8EA' },
     prep: { bar: FAMILY.neutral, water: '#D3C4A3', waterBack: '#DFD3B8' },
     done: { bar: FAMILY.success.light, water: '#9CCBB3', waterBack: '#B4D9C6' },

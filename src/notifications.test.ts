@@ -90,7 +90,7 @@ describe('notifications Android', () => {
 
   it("le test de bout en bout sur émulateur existe et couvre l'écran verrouillé, le volet, le Doze et l'arrêt", () => {
     const script = read('scripts/e2e-android.sh');
-    for (const needle of ['locksettings set-pin', 'expand-notifications', 'deviceidle force-idle', 'Terminer la série', 'channel=set-live', 'channel=set-end']) {
+    for (const needle of ['locksettings set-pin', 'expand-notifications', 'deviceidle force-idle', 'Terminer la série', 'channel=set-live', 'channel=set-end-beep', 'set-ringer-mode SILENT', 'Aller à : série 2']) {
       expect(script).toContain(needle);
     }
     expect(read('.github/workflows/android-e2e.yml')).toContain('android-emulator-runner');

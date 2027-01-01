@@ -11,11 +11,9 @@ import { useClock } from './useClock';
 
 function toneOf(mode: Mode, plan: Plan, run: Run): Tone {
   if (run.phase === 'done') return 'done';
-  const { kind } = currentSegment(plan, run);
-  if (kind === 'prep') return 'prep';
-  if (kind === 'rest') return 'rest';
-  // l'orange dit « effort » : seulement quand le chrono sait que c'en est un
-  return plan.manual || (mode.id === 'chrono') ? 'base' : 'work';
+  // La couleur dit ce qui se passe : rien à dire à l'arrêt, ni quand le chrono ne sait pas si c'est un effort ou un repos.
+  if (run.phase === 'idle' || plan.manual || mode.id === 'chrono') return 'base';
+  return currentSegment(plan, run).kind;
 }
 
 /** Ce qui est écrit dans le cadran : au-dessus du temps, le temps (ou « GO »), et en dessous. */
@@ -95,8 +93,8 @@ export const Dial = memo(function Dial({
               styles.main,
               {
                 color: theme.text,
-                fontSize: size * (main.length > 5 ? 0.25 : 0.37),
-                lineHeight: size * 0.39,
+                fontSize: size * (main.length > 5 ? 0.24 : 0.32),
+                lineHeight: size * 0.34,
                 opacity: run.phase === 'paused' ? 0.6 : 1,
               },
             ]}

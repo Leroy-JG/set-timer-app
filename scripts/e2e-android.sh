@@ -9,7 +9,9 @@
 #   4. écran éteint + verrouillé + Doze forcé : la notification de fin arrive à 00:00 (bandeau, son, vibration) et le compte à rebours disparaît
 #   5. appui sur le chrono (arrêt) : plus de compte à rebours ni de minuterie, et pas de notification de fin
 #   6. fin de série avec l'app au premier plan : la notification de fin s'affiche aussi
-#   7. aucune plantage (logcat)
+#   7. téléphone en SILENCIEUX pendant tout le test : le bip de fin part quand même, sur le canal alarme
+#   8. Tabata, app quittée, écran éteint, Doze : 3-2-1, effort et repos sonnent à l'heure
+#   9. aucun plantage (logcat)
 # Sorties (captures d'écran, `dumpsys notification`, logcat…) dans le dossier de sortie, joint au run en artefact.
 set -u
 export LANG=C.UTF-8
@@ -214,7 +216,7 @@ unlock() {
 find_center_button() {
   ui app
   local label out
-  for label in "Go, lancer le chrono" "Terminer la série"; do
+  for label in "Go, lancer le chrono" "Terminer la série" "Mettre en pause" "Reprendre"; do
     if out=$(bounds "$OUT/app.xml" content-desc "$label"); then
       read -r GO_X GO_Y GO_W _ <<<"$out"
       return 0
@@ -225,6 +227,33 @@ find_center_button() {
 tap_center() {
   find_center_button || { fail "bouton central introuvable à l'écran"; return 1; }
   a input tap "$GO_X" "$GO_Y"
+}
+
+# tap_desc TEXTE : appuie sur le premier élément de l'app dont la description contient TEXTE
+tap_desc() {
+  local out x y
+  ui tap
+  out=$(bounds "$OUT/tap.xml" content-desc "$1" "$PKG") || { fail "« $1 » introuvable à l'écran"; return 1; }
+  read -r x y _ <<<"$out"
+  a input tap "$x" "$y"
+}
+
+# beeps NOM : sons démarrés par l'app, lus dans le journal du service audio d'Android : « heure_en_ms usage », un par ligne
+beeps() {
+  a dumpsys audio >"$OUT/$1-audio.txt" 2>&1
+  python3 - "$OUT/$1-audio.txt" "$APP_UID" <<'EOF'
+import re, sys
+text, uid = open(sys.argv[1], encoding="utf-8", errors="replace").read(), sys.argv[2]
+usage = {}
+for line in text.splitlines():
+    m = re.search(r"new player piid:(\d+) uid/pid:(\d+)/.*?usage=(\w+)", line)
+    if m and m.group(2) == uid:
+        usage[m.group(1)] = m.group(3)
+    m = re.match(r"\s*\d+-\d+ (\d+):(\d+):(\d+)[:.](\d+).*?player piid:(\d+) (?:event|state):started", line)
+    if m and m.group(5) in usage:
+        h, mn, sec, ms = map(int, m.groups()[:4])
+        print(((h * 60 + mn) * 60 + sec) * 1000 + ms, usage[m.group(5)])
+EOF
 }
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -244,6 +273,11 @@ a settings put global hide_error_dialogs 1 # pas de fenêtre « ne répond pas �
 a input keyevent 82
 adb install -r "$APK" >"$OUT/install.txt" 2>&1 && pass "APK installé" || { fail "installation de l'APK : $(tail -2 "$OUT/install.txt")"; exit 1; }
 a pm grant "$PKG" android.permission.POST_NOTIFICATIONS && say "autorisation de notifier accordée"
+APP_UID=$(a pm list packages -U "$PKG" | tr -d '\r' | sed -n "s/^package:$PKG uid:\([0-9]*\).*/\1/p" | head -1)
+a cmd audio set-ringer-mode SILENT >"$OUT/silent.txt" 2>&1
+RINGER=$(a dumpsys audio | tr -d '\r' | grep -A4 -m1 'Ringer mode' | tr -s ' ' | tr '\n' ' ')
+say "   uid de l'app : ${APP_UID:-?} ; sonnerie : $RINGER"
+if grep -q '= SILENT' <<<"$RINGER"; then pass "téléphone en mode silencieux pour tout le test"; else warn "mode silencieux non confirmé : $(head -2 "$OUT/silent.txt" | tr '\n' ' ')"; fi
 a logcat -c
 
 step "1. Lancement et « GO »"
@@ -350,7 +384,7 @@ sleep 3
 shot 06-ecran-verrouille-apres-fin
 notifs after-end
 assert_notif "$OUT/after-end.txt" 4243 "notification de fin de série (bandeau, son, vibration)" \
-  "channel=set-end" "Binkām" "Série 1 sur 4 terminée. À toi de jouer !"
+  "channel=set-end-beep" "Série 1 sur 4 terminée"
 BLOCK=$(notif_block "$OUT/after-end.txt" 4243)
 say "   importance : $(grep -o 'importance=[0-9]*' <<<"$BLOCK" | head -1) ; catégorie : $(grep -o 'category=[a-z_]*' <<<"$BLOCK" | head -1)"
 grep -q "category=alarm" <<<"$BLOCK" && fail "la notification de fin a la catégorie « alarme » : refusé" || pass "la notification de fin n'est pas de catégorie « alarme » (notification ordinaire)"
@@ -360,6 +394,13 @@ if a dumpsys notification --noredact | grep -E "mSoundNotificationKey|mVibrateNo
   pass "le système a joué le son / la vibration de la notification de fin"
 else
   warn "son / vibration de la notification de fin non confirmés par dumpsys (mSoundNotificationKey)"
+fi
+beeps after-end >"$OUT/beeps-after-end.txt"
+say "   sons de l'app : $(awk '{print $2}' "$OUT/beeps-after-end.txt" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+if [ "$(grep -c USAGE_ALARM "$OUT/beeps-after-end.txt")" -ge 2 ]; then
+  pass "téléphone en silencieux, écran éteint : le bip de fin est parti (canal alarme, que le mode silencieux ne coupe pas)"
+else
+  fail "le bip de fin n'est pas parti (voir after-end-audio.txt)"
 fi
 assert_no_notif "$OUT/after-end.txt" 4242 "le compte à rebours a disparu à la fin de la série"
 service_state >"$OUT/services-after-end.txt"
@@ -398,7 +439,7 @@ step "9. Fin de série avec l'app au premier plan (on avance l'horloge à 99 % e
 tap_center # GO (série 3)
 sleep 3
 find_center_button
-SIZE=$((GO_W * 100 / 72))
+SIZE=$((GO_W * 100 / 78))
 TAP_X=$((GO_X - SIZE * 3 / 100))
 TAP_Y=$((GO_Y - SIZE * 45 / 100))
 say "   cercle ≈ ${SIZE}px, appui à ($TAP_X,$TAP_Y)"
@@ -432,7 +473,65 @@ a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
 sleep 2
 tap_center # terminer
 
-step "11. Plantages"
+step "11. Appui sur une barre, puis Tabata hors de l'app"
+tap_desc "Aller à : série 2"
+sleep 1
+ui bar
+if grep -q "Série 2 sur 4" "$OUT/bar.xml"; then pass "appui sur la 2e barre : « Série 2 sur 4 », en attente de GO"; else fail "appui sur la 2e barre sans effet (voir bar.xml)"; fi
+tap_desc "choisir un autre chrono"
+sleep 1
+shot 11-menu
+tap_desc "Tabata"
+sleep 1
+shot 11-tabata
+BEFORE=$(beeps tabata-before | wc -l)
+tap_center # GO : 10 s de mise en place, 20 s d'effort, 10 s de repos…
+sleep 2
+a input keyevent 3   # on quitte l'app
+a input keyevent 223 # écran éteint
+sleep 1
+a dumpsys battery unplug >/dev/null 2>&1
+a dumpsys deviceidle force-idle >>"$OUT/doze.txt" 2>&1
+sleep 42
+beeps tabata | tail -n +$((BEFORE + 1)) >"$OUT/beeps-tabata.txt"
+notifs tabata
+a dumpsys deviceidle unforce >/dev/null 2>&1
+a dumpsys battery reset >/dev/null 2>&1
+# attendu après GO : 7 8 9 (3-2-1) 10 (effort) 27 28 29 30 (repos) 37 38 39 40 (effort)
+python3 - "$OUT/beeps-tabata.txt" >"$OUT/tabata-horaires.txt" <<'EOF'
+import sys
+times = [int(line.split()[0]) for line in open(sys.argv[1])]
+want = [7, 8, 9, 10, 27, 28, 29, 30, 37, 38, 39, 40]
+print("   sons relevés :", len(times), "(13 attendus au moins)")
+if len(times) < 13:
+    sys.exit(1)
+late = [round((t - times[0]) / 1000 - w, 2) for t, w in zip(times[1:13], want)]  # le premier est le bip de GO
+print("   écart de chaque bip avec l'heure attendue (s) :", late)
+sys.exit(0 if all(abs(x) < 0.5 for x in late) else 1)
+EOF
+ON_TIME=$?
+tee -a "$OUT/summary.txt" <"$OUT/tabata-horaires.txt"
+if [ "$ON_TIME" = 0 ]; then
+  pass "Tabata, app quittée, écran éteint, silencieux : chaque bip est parti à l'heure"
+else
+  fail "Tabata hors de l'app : bips manquants ou en retard (voir beeps-tabata.txt)"
+fi
+assert_notif "$OUT/tabata.txt" 4242 "Tabata : la barre de notifications suit les étapes" "channel=set-live" "Tour 2 sur 8"
+unlock
+a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+sleep 2
+shot 11-tabata-retour
+ui tabata-back
+if grep -q "Tour [23] sur 8" "$OUT/tabata-back.xml"; then pass "l'app rouverte est au bon tour"; else fail "l'app rouverte n'est pas au bon tour (voir 11-tabata-retour.png)"; fi
+tap_center # pause
+sleep 2
+notifs tabata-paused
+assert_no_notif "$OUT/tabata-paused.txt" 4242 "pause : plus rien dans la barre"
+# GO puis arrêt immédiat, plusieurs fois : Android fait planter une app qui arrête son service avant qu'il ait démarré
+if find_center_button; then for _ in 1 2 3 4 5 6; do a input tap "$GO_X" "$GO_Y"; sleep 0.3; done; fi
+sleep 2
+
+step "12. Plantages"
 a logcat -d >"$OUT/logcat.txt" 2>&1
 a logcat -d -b crash >"$OUT/logcat-crash.txt" 2>&1
 grep -iE "binkam|livetimer|TimerService|EndReceiver|ForegroundService" "$OUT/logcat.txt" >"$OUT/logcat-binkam.txt" 2>/dev/null
