@@ -3,7 +3,7 @@
 Ce fichier est lu automatiquement par Claude Code à chaque session : le tenir à jour à chaque décision ou étape terminée.
 
 ## But
-Minuteur de séries pour la salle de sport. Nom affiché : **« Binkām »** (décidé par l'utilisateur ; dépôt / slug Expo : `set-timer-app`, identifiant `com.binkam.app`, schéma `binkam`). Solo, hors ligne, sans compte, Android + iPhone (+ PWA).
+Chronos d'entraînement pour la salle de sport (séries, Tabata, EMOM…). Nom affiché : **« Binkām »** (décidé par l'utilisateur ; dépôt / slug Expo : `set-timer-app`, identifiant `com.binkam.app`, schéma `binkam`). Solo, hors ligne, sans compte, Android + iPhone (+ PWA).
 Application « sœur » d'Alam (`leroy-jg/multi-level-progress-app`) : même famille de marque, même pile technique.
 
 ## L'app (1.4.0)
@@ -80,7 +80,7 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
 ## Distribution
 - PWA sur GitHub Pages : `.github/workflows/pages.yml` (sur push `main`) ; Pages est activé (Source : GitHub Actions) et le déploiement de la 1.2.1 a réussi (run 36851186626). Adresse attendue : `https://leroy-jg.github.io/set-timer-app/` (non ouverte depuis le cloud, proxy).
 - APK Android : `.github/workflows/android-apk.yml` (à la main ou tag `v*`) → artefact `Binkam-apk` (`Binkam.apk`). Contrôles : manifeste (INTERNET retiré, `allowBackup=false`) puis APK final (`aapt2`,
-  **liste blanche de permissions** : POST_NOTIFICATIONS, VIBRATE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK, ACCESS_NETWORK_STATE, MODIFY_AUDIO_SETTINGS (expo-audio), SCHEDULE_EXACT_ALARM, USE_EXACT_ALARM, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS). Signé avec la clé de debug publique
+  **liste blanche de permissions** : POST_NOTIFICATIONS, VIBRATE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK, ACCESS_NETWORK_STATE, MODIFY_AUDIO_SETTINGS (expo-audio), SCHEDULE_EXACT_ALARM, USE_EXACT_ALARM, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, POST_PROMOTED_NOTIFICATIONS). Signé avec la clé de debug publique
   du modèle Expo sauf si les 4 secrets `ANDROID_*` existent (`scripts/sign-release.py`). Livrer : incrémenter `version` ET `android.versionCode`.
 
 ## Avancement
@@ -102,15 +102,18 @@ Pas de texte d'aide, pas de boutons Démarrer / Pause (demande explicite).
       ordinaire, lisible sur l'écran verrouillé, compte à rebours retiré, service arrêté) ; appui sur le chrono : tout est annulé ; fin avec l'app ouverte : notification de fin aussi ; balayage : le compte à rebours reste ; aucun plantage.
       Les résultats (résumé, captures, relevés `dumpsys`) sont publiés à chaque run sur la **branche `e2e-results`** (écrasée à chaque fois) et en artefact `e2e-android`. Le workflow se lance **à la main** (Actions → « Test Android (émulateur) » → Run workflow, API 34/35/36 ; ~20 min) ; dernier run de référence : 0 échec, 1 avertissement (balayage : ligne introuvable dans la lecture d'écran de l'émulateur, vérifié avec succès au run précédent). Pièges de l'outil : `uiautomator dump` renvoie parfois un arbre vide (d'où `ui_system`), `dumpsys alarm` cite aussi l'historique des minuteries
       annulées (compter seulement avant « Removal history »), fenêtre « ne répond pas » du lanceur sur CI lente (`hide_error_dialogs`). **Émulateur ≠ vrai téléphone** : restrictions de batterie propres aux marques, montres connectées et clavier du champ durée restent à tester.
-- [ ] **Jamais exécuté sur téléphone** : notifications programmées, sons `expo-audio` (fichiers WAV), vibration, canal Android, demande d'autorisation, keep-awake, AsyncStorage natif, clavier numérique,
-      geste au doigt sur le cercle, animation native de l'eau, **alarme native + service + compte à rebours** (module Kotlin), bandeau de fin au premier plan, demande d'exemption de batterie
-- [ ] Idées : son perso (plugin `expo-notifications` `sounds`, à tester sur téléphone), enchaînement automatique, presets de durée, annuler un appui involontaire sur le chrono, R8 pour alléger encore l'APK (à tester sur téléphone)
+- [x] v1.4.0 (`versionCode` 5) : neuf chronos et menu déroulant, appui sur une barre = aller à cette série, compteur par écran, son audible en silencieux et hors de l'app, refonte visuelle. 88 tests unitaires ; parcours Chromium (barres, pause, reprise, 3-2-1 à l'heure,
+      un seul chrono à la fois, compteurs, rechargement, réglages de la 1.3.0 repris, 99 séries, aucune requête externe) ; émulateur Android 14 : fin de série annoncée écran éteint, verrouillé et en Doze ; Tabata avec l'app quittée et l'écran éteint : les 12 bips à l'heure (± 0,02 s), canal alarme ; aucun plantage. Sonnerie coupée : test en cours (run 53161460296).
+- [ ] **Pas testé ici sur un vrai téléphone** : écouteurs Bluetooth (canal médias), restrictions de batterie des marques, montres connectées, clavier numérique, geste au doigt sur le cercle, demande d'exemption de batterie, iPhone.
+- [ ] Idées : presets de durée, enchaînement automatique des séries, annuler un appui involontaire sur le chrono, boutons dans la notification, R8 pour alléger encore l'APK (à tester sur téléphone)
 
 ## Notes techniques
 - `npx expo install` échoue dans le cloud (proxy) : `npm install pkg@version` avec les versions de `node_modules/expo/bundledNativeModules.json`.
-- Test web : `CI=1 npx expo export --platform web --output-dir dist`, servir `dist/`, piloter avec Playwright (`/opt/node22/lib/node_modules/playwright`,
-  `executablePath: '/opt/pw-browsers/chromium'`, `--no-sandbox`). Dans les tests, utiliser `{ exact: true }` pour `getByLabel` (« Nombre de séries » ; la durée est « Durée, minutes et secondes » : cliquer puis `keyboard.type('0130')`).
-- Test geste sur web : `page.mouse.click/down/move/up` sur l'anneau (rayon = taille/2 − trait/2) ; le centre est le bouton « Go, lancer le chrono » / « Terminer la série ». Les boutons à bascule exposent `aria-checked`.
+- Test web : `CI=1 npx expo export --platform web --output-dir DOSSIER` (hors du dépôt), servir, piloter avec Playwright. Repères : centre du cadran = bouton « Go, lancer le chrono » / « Terminer la série » / « Mettre en pause » / « Reprendre » ; barre = « Aller à : série 2 » ;
+  menu = « …, choisir un autre chrono » puis `role=menuitem` ; durée = « Durée, minutes et secondes » (cliquer puis `keyboard.type('0130')`) ; boutons à bascule : `aria-checked`. Anneau : rayon = taille/2 − trait/2, le centre en fait 78 %.
+- Accélérer : `page.clock.install` puis `runFor` (précis) ou `fastForward` (saut, teste le rattrapage) ; remplacer `requestAnimationFrame` par un `setTimeout` de 250 ms, sinon des milliers d'images sont calculées. **Après un `reload`, cette horloge simulée avance trop** : vérifier la reprise avec l'heure réelle.
+- Test émulateur, pièges de l'outil : uiautomator n'exporte rien tant qu'un décompte tourne (effacer l'ancien export, sinon on le relit) ; le journal de `dumpsys audio` ne garde qu'une douzaine de sons, et l'usage est sur la ligne « new AudioAttributes », pas sur « new player » ;
+  le shell a besoin de `cmd notification allow_dnd com.android.shell` pour couper la sonnerie.
 - Arrêter un serveur de test : `fuser -k PORT/tcp` (pas de `pkill -f`).
 
 ## Conventions
