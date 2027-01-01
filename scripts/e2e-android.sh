@@ -281,18 +281,23 @@ a input keyevent 82
 adb install -r "$APK" >"$OUT/install.txt" 2>&1 && pass "APK installé" || { fail "installation de l'APK : $(tail -2 "$OUT/install.txt")"; exit 1; }
 a pm grant "$PKG" android.permission.POST_NOTIFICATIONS && say "autorisation de notifier accordée"
 APP_UID=$(a pm list packages -U "$PKG" | tr -d '\r' | sed -n "s/^package:$PKG uid:\([0-9]*\).*/\1/p" | head -1)
-# Mode silencieux : selon la version d'Android, par la commande audio, ou en baissant la sonnerie jusqu'à zéro (comme avec les boutons de volume)
+# Mode silencieux. Android le refuse à une app (ici le shell) qui n'a pas l'autorisation « Ne pas déranger » : on la donne d'abord.
 ringer() { a dumpsys audio | tr -d '\r' | grep -A4 -m1 'Ringer mode' | tr -s ' ' | tr '\n' ' '; }
-muted() { ringer | grep -qE 'internal\) = (SILENT|VIBRATE)'; }
+muted() { ringer | grep -qE 'internal\) = (SILENT|VIBRATE)|zen mode: ?ZEN_MODE_(IMPORTANT|ALARMS)'; }
 {
-  a cmd audio help
+  a cmd notification allow_dnd com.android.shell
   a cmd audio set-ringer-mode SILENT
+  a cmd media_session volume --stream 2 --set 0
+  sleep 1
+  echo "après volume de sonnerie à 0 : $(ringer)"
+  if ! muted; then
+    a cmd notification set_dnd priority
+    sleep 1
+    echo "après Ne pas déranger : $(ringer)"
+  fi
 } >"$OUT/silent.txt" 2>&1
-sleep 1
-muted || { a cmd media_session volume --stream 2 --set 0 >>"$OUT/silent.txt" 2>&1; sleep 1; }
-muted || { for _ in 1 2 3 4 5 6 7 8 9; do a cmd media_session volume --stream 2 --adj lower >>"$OUT/silent.txt" 2>&1; done; sleep 1; }
 say "   uid de l'app : ${APP_UID:-?} ; sonnerie : $(ringer)"
-if muted; then pass "sonnerie coupée (silencieux / vibreur) pour tout le test"; else warn "mode silencieux non appliqué par l'émulateur (voir silent.txt)"; fi
+if muted; then pass "sonnerie et notifications coupées (silencieux, vibreur ou Ne pas déranger) pour tout le test"; else warn "mode silencieux non appliqué par l'émulateur (voir silent.txt)"; fi
 a logcat -c
 
 step "1. Lancement et « GO »"
@@ -308,6 +313,7 @@ if [ -z "${GO_X:-}" ]; then
   exit 1
 fi
 pass "l'app est lancée, bouton GO trouvé ($GO_X,$GO_Y)"
+read -r BAR2_X BAR2_Y _ <<<"$(bounds "$OUT/app.xml" content-desc "Aller à : série 2")"
 sleep 2
 shot 01-avant-go
 T_GO=$(now_ms)
@@ -478,7 +484,7 @@ tap_center # GO (série 4)
 sleep 4
 a cmd statusbar expand-notifications
 sleep 2
-if ui_system shade2 && out=$(bounds "$OUT/shade2.xml" text "Série 4 sur 4" com.android.systemui); then
+if UI_TRIES=1 ui_system shade2 && out=$(bounds "$OUT/shade2.xml" text "Série 4 sur 4" com.android.systemui); then
   read -r RX RY RW _ <<<"$out"
   a input swipe $((RX + RW / 3)) "$RY" $((RX - RW)) "$RY" 200
   sleep 3
@@ -490,13 +496,18 @@ fi
 a cmd statusbar collapse >/dev/null 2>&1
 a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
 sleep 2
-tap_center # terminer
 
 step "11. Appui sur une barre, puis Tabata hors de l'app"
-tap_desc "Aller à : série 2"
+a input tap "$BAR2_X" "$BAR2_Y" # quel que soit l'état du chrono, on revient à la série 2, à l'arrêt
 sleep 1
+tap_center # GO
+sleep 3
+a input tap "$BAR2_X" "$BAR2_Y" # en plein décompte
+sleep 2
 ui bar
-if grep -q "Série 2 sur 4" "$OUT/bar.xml"; then pass "appui sur la 2e barre : « Série 2 sur 4 », en attente de GO"; else fail "appui sur la 2e barre sans effet (voir bar.xml)"; fi
+notifs bar
+if grep -q "Série 2 sur 4" "$OUT/bar.xml" && grep -q "Go, lancer le chrono" "$OUT/bar.xml"; then pass "appui sur la 2e barre en plein décompte : « Série 2 sur 4 », en attente de GO"; else fail "appui sur la 2e barre sans effet (voir bar.xml)"; fi
+assert_no_notif "$OUT/bar.txt" 4242 "… et le décompte a quitté la barre de notifications"
 tap_desc "choisir un autre chrono"
 sleep 1
 shot 11-menu
