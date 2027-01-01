@@ -1,12 +1,18 @@
 # Construit un APK Android installable directement (sans Google Play, sans compte Expo).
-# Lancer à la main (Actions → « APK Android » → Run workflow) ou en poussant un tag « v* » (ex. v1.1.0) :
-# l'APK est alors joint à la release GitHub correspondante.
+# Lancer à la main (Actions → « APK Android » → Run workflow) : APK en artefact, et si « publier » est coché, release GitHub « v<version> »
+# avec l'APK joint, téléchargeable d'un clic et sans connexion : .../releases/latest/download/Binkam.apk
+# Un tag « v* » poussé à la main publie aussi.
 # Signature : clé personnelle si les secrets ANDROID_* existent (voir « Signature avec la clé personnelle »),
 # sinon clé de debug publique du modèle Expo (suffisant pour s'installer soi-même, à ne pas diffuser).
 name: APK Android
 
 on:
   workflow_dispatch:
+    inputs:
+      publier:
+        description: 'Publier une release (lien de téléchargement direct)'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -18,10 +24,26 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Une version publiée ne change plus : pour publier de nouveau, incrémenter `version` et `android.versionCode`.
+      - name: Version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIER: ${{ inputs.publier }}
+        run: |
+          set -eu
+          V=$(node -p "require('./app.json').expo.version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ "$PUBLIER" = "true" ] && gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" >/dev/null 2>&1; then
+            echo "::error::La release v$V existe déjà : incrémenter la version."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -130,7 +152,7 @@ jobs:
           path: Binkam.apk
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publier
     needs: apk
     runs-on: ubuntu-latest
     permissions:
@@ -141,4 +163,9 @@ jobs:
           name: Binkam-apk
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ needs.apk.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Binkām ${{ needs.apk.outputs.version }}
+          make_latest: 'true'
+          fail_on_unmatched_files: true
           files: Binkam.apk
