@@ -1,7 +1,7 @@
 {
   "name": "Binkām",
   "short_name": "Binkām",
-  "description": "Minuteur de séries pour la salle, hors ligne.",
+  "description": "Chronos pour la salle : séries, Tabata, EMOM… Hors ligne.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

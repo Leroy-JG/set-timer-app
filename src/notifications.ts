@@ -5,7 +5,7 @@
  * Le son et la vibration suivent les réglages du téléphone (mode vibreur = vibration seule, mode silencieux = rien).
  * Quand l'app est au premier plan, elle s'affiche de la même façon (bandeau, son et vibration du téléphone) : il ne faut surtout pas
  * lui retirer le son, car `expo-notifications` la rend alors « silencieuse » (ni bandeau ni vibration, seulement une ligne discrète
- * dans la barre). Dans ce cas l'app ne vibre pas elle-même (voir `useTimer`).
+ * dans la barre). Dans ce cas l'app ne vibre pas elle-même (voir `session.ts`).
  */
 import * as Notifications from 'expo-notifications';
 import { Linking, Platform } from 'react-native';
@@ -97,6 +97,10 @@ export function scheduleAlerts(signals: SignalSpec[]) {
   hasScheduled = true;
   enqueue(async () => {
     await Notifications.cancelAllScheduledNotificationsAsync();
+    // celles de la série précédente, restées dans la barre (une par une : tout effacer retirerait aussi le chrono d'Android)
+    for (const { request } of await Notifications.getPresentedNotificationsAsync()) {
+      if (request.identifier.startsWith(ID)) await Notifications.dismissNotificationAsync(request.identifier);
+    }
     for (const [i, { at, live, done }] of alerts.entries()) {
       if (at - Date.now() < 700) continue; // trop tard : l'app s'en charge
       await Notifications.scheduleNotificationAsync({

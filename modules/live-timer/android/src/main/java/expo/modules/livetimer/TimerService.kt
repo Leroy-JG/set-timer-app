@@ -96,7 +96,7 @@ class TimerService : Service() {
   }
 
   private fun finish(session: Session, signal: Signal) {
-    TimerEnd.announce(this, signal.at, signal.cue, signal.doneTitle ?: "", signal.doneText, session.sound, session.notify)
+    TimerEnd.announce(this, signal.at, signal.cue, signal.doneTitle ?: "", signal.doneText, session.sound, session.notify, alone = false)
     TimerNotifications.cancelAlarm(this)
     Session.current = null
     // Le service reste le temps que le bip se termine : sans lui, Android peut couper le son d'une app en arrière-plan.
@@ -168,6 +168,13 @@ class TimerService : Service() {
         starting--
         throw e
       }
+    }
+
+    /** L'heure a sonné : le service joue ce qui est dû. Renvoie false s'il ne tourne pas. */
+    fun playNow(): Boolean {
+      val service = instance ?: return false
+      if (Session.current != null) service.playDue()
+      return true
     }
 
     /** Arrête le service, ou le laisse s'arrêter seul s'il n'a pas fini de démarrer ([Session.current] est alors vide). */

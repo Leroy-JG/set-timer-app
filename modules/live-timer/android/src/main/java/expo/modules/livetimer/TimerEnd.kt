@@ -3,8 +3,7 @@ package expo.modules.livetimer
 import android.content.Context
 
 /**
- * Fin de séance. Deux chemins y mènent, pour que l'un couvre l'autre : le service (il tourne déjà, il est à l'heure) et la minuterie du
- * système ([EndReceiver], qui marche même si l'app a été fermée). Le premier arrivé fait tout, le second ne fait rien.
+ * Fin de séance, annoncée par le service, ou par la minuterie du système ([EndReceiver]) si l'app et son service ont été fermés entre-temps.
  */
 internal object TimerEnd {
   /** Le bip le plus long dure moins que ça : on ne coupe pas l'app avant. */
@@ -12,11 +11,14 @@ internal object TimerEnd {
 
   private var handled = 0L
 
-  /** Renvoie false si cette fin a déjà été annoncée. */
-  fun announce(context: Context, at: Long, cue: String, title: String, text: String, sound: Boolean, notify: Boolean): Boolean {
-    if (at == handled) return false
+  /**
+   * `alone` : le service n'est plus là. À partir d'Android 17 le système peut couper le son d'une app sans service : la notification garde
+   * alors son propre son, mieux vaut entendre les deux que rien.
+   */
+  fun announce(context: Context, at: Long, cue: String, title: String, text: String, sound: Boolean, notify: Boolean, alone: Boolean) {
+    if (at == handled) return // déjà annoncée
     handled = at
-    val beeps = sound && Beeper.play(context, cue)
+    val beeps = sound && Beeper.play(context, cue) && !alone
     if (notify) {
       try {
         TimerNotifications.postDone(context, title, text, beeps)
@@ -26,7 +28,6 @@ internal object TimerEnd {
     } else {
       Beeper.buzz(context, TimerNotifications.VIBRATION)
     }
-    return true
   }
 
   /** Retire le chrono de la barre. */

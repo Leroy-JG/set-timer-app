@@ -36,7 +36,7 @@ export const Toggles = memo(function Toggles({ prefs, onToggle }: { prefs: Prefs
             })}
           >
             <Icon name={icon} color={color} size={20} off={!on} behind={theme.bg} />
-            <Text style={{ color, fontFamily: FONT.semibold, fontSize: 14, textDecorationLine: on ? 'none' : 'line-through' }}>{caption}</Text>
+            <Text style={{ color, fontFamily: FONT.semibold, fontSize: 14 }}>{caption}</Text>
           </Pressable>
         );
       })}

@@ -111,6 +111,7 @@ const styles = StyleSheet.create({
   // toute la hauteur est touchable, pas seulement la barre
   cell: { flex: 1, flexBasis: 0, minWidth: 0, justifyContent: 'flex-end' },
   bar: { borderRadius: 2, overflow: 'hidden' },
-  numberBox: { height: 18, alignItems: 'center', overflow: 'visible' },
-  number: { width: 28, textAlign: 'center', fontFamily: FONT.digits, fontSize: 14, lineHeight: 18 },
+  // plus large que la barre quand il y en a beaucoup : le numéro déborde des deux côtés au lieu d'être coupé
+  numberBox: { height: 18, width: 28, alignSelf: 'center' },
+  number: { textAlign: 'center', fontFamily: FONT.digits, fontSize: 14, lineHeight: 18 },
 });
