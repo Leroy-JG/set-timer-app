@@ -14,7 +14,7 @@ describe('séance confiée au téléphone', () => {
   it('Séries : le temps restant, puis la fin de cette série', () => {
     expect(spec('series', {}, 1)).toEqual({
       ...on,
-      live: { title: 'Série 2 sur 4', text: 'Séries', clock: 1_090_000, down: true },
+      live: { title: 'Série 2 sur 4', text: '', clock: 1_090_000, down: true },
       signals: [{ at: 1_090_000, cue: 'end', done: { title: 'Série 2 sur 4 terminée', text: 'Encore 2.' } }],
     });
   });

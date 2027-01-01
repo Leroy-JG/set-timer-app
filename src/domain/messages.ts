@@ -26,7 +26,7 @@ export function liveMessage(mode: Mode, plan: Plan, index: number, prep: boolean
   const step = stepLabel(mode, plan, plan.segments[index]?.step ?? 0);
   const kind = kindLabel(mode, plan, index, prep);
   const [title, ...rest] = [kind, step, mode.name].filter((s, i, all) => s && all.indexOf(s) === i);
-  return { title: title ?? mode.name, body: rest.join(' · ') };
+  return { title: title ?? mode.name, body: plan.manual ? '' : rest.join(' · ') }; // « Série 1 sur 4 » se suffit
 }
 
 /** Notification de fin : une étape manuelle (« Série 2 sur 4 terminée ») ou tout le programme. */

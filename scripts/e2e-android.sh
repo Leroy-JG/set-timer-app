@@ -115,10 +115,13 @@ print("   textes du système :", " | ".join(seen[:40]) if seen else "(aucun)")
 EOF
 }
 
-# ui NOM : exporte l'arbre d'accessibilité de l'écran dans $OUT/NOM.xml (quelques essais : l'écran bouge parfois)
+# ui NOM : exporte l'arbre d'accessibilité de l'écran dans $OUT/NOM.xml (quelques essais : l'écran bouge parfois). uiautomator attend que
+# l'écran soit immobile : pendant un décompte il abandonne au bout de 10 s. L'ancien export est effacé d'abord, sinon c'est lui qu'on relirait.
 ui() {
   local n
-  for n in 1 2 3 4; do
+  rm -f "$OUT/$1.xml"
+  for n in $(seq 1 "${UI_TRIES:-4}"); do
+    a rm -f /sdcard/ui.xml
     a uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
     if adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 && [ -s "$OUT/$1.xml" ]; then
       # Fenêtre « … ne répond pas » de l'émulateur (souvent le lanceur, machine de CI lente) : on la ferme avec « Wait » / « Attendre »
@@ -142,7 +145,7 @@ ui() {
 # (uiautomator renvoie parfois un arbre vide pendant l'animation d'ouverture du volet)
 ui_system() {
   local n
-  for n in 1 2 3 4 5; do
+  for n in $(seq 1 "${UI_TRIES:-5}"); do
     ui "$1"
     if ui_has "$OUT/$1.xml" '.' >/dev/null; then return 0; fi
     sleep 2
@@ -214,6 +217,7 @@ unlock() {
 
 # tap_go : trouve le bouton central (GO / terminer) et l'appuie ; remplit GO_X, GO_Y, GO_W
 find_center_button() {
+  [ -n "${GO_X:-}" ] && return 0 # déjà repéré ; il ne bouge pas tant qu'on reste sur le même écran
   ui app
   local label out
   for label in "Go, lancer le chrono" "Terminer la série" "Mettre en pause" "Reprendre"; do
@@ -249,6 +253,9 @@ for line in text.splitlines():
     m = re.search(r"new player piid:(\d+) uid/pid:(\d+)/.*?usage=(\w+)", line)
     if m and m.group(2) == uid:
         usage[m.group(1)] = m.group(3)
+    m = re.search(r"player piid:(\d+) new AudioAttributes:.*?usage=(\w+)", line)
+    if m and m.group(1) in usage:
+        usage[m.group(1)] = m.group(2)
     m = re.match(r"\s*\d+-\d+ (\d+):(\d+):(\d+)[:.](\d+).*?player piid:(\d+) (?:event|state):started", line)
     if m and m.group(5) in usage:
         h, mn, sec, ms = map(int, m.groups()[:4])
@@ -274,10 +281,18 @@ a input keyevent 82
 adb install -r "$APK" >"$OUT/install.txt" 2>&1 && pass "APK installé" || { fail "installation de l'APK : $(tail -2 "$OUT/install.txt")"; exit 1; }
 a pm grant "$PKG" android.permission.POST_NOTIFICATIONS && say "autorisation de notifier accordée"
 APP_UID=$(a pm list packages -U "$PKG" | tr -d '\r' | sed -n "s/^package:$PKG uid:\([0-9]*\).*/\1/p" | head -1)
-a cmd audio set-ringer-mode SILENT >"$OUT/silent.txt" 2>&1
-RINGER=$(a dumpsys audio | tr -d '\r' | grep -A4 -m1 'Ringer mode' | tr -s ' ' | tr '\n' ' ')
-say "   uid de l'app : ${APP_UID:-?} ; sonnerie : $RINGER"
-if grep -q '= SILENT' <<<"$RINGER"; then pass "téléphone en mode silencieux pour tout le test"; else warn "mode silencieux non confirmé : $(head -2 "$OUT/silent.txt" | tr '\n' ' ')"; fi
+# Mode silencieux : selon la version d'Android, par la commande audio, ou en baissant la sonnerie jusqu'à zéro (comme avec les boutons de volume)
+ringer() { a dumpsys audio | tr -d '\r' | grep -A4 -m1 'Ringer mode' | tr -s ' ' | tr '\n' ' '; }
+muted() { ringer | grep -qE 'internal\) = (SILENT|VIBRATE)'; }
+{
+  a cmd audio help
+  a cmd audio set-ringer-mode SILENT
+} >"$OUT/silent.txt" 2>&1
+sleep 1
+muted || { a cmd media_session volume --stream 2 --set 0 >>"$OUT/silent.txt" 2>&1; sleep 1; }
+muted || { for _ in 1 2 3 4 5 6 7 8 9; do a cmd media_session volume --stream 2 --adj lower >>"$OUT/silent.txt" 2>&1; done; sleep 1; }
+say "   uid de l'app : ${APP_UID:-?} ; sonnerie : $(ringer)"
+if muted; then pass "sonnerie coupée (silencieux / vibreur) pour tout le test"; else warn "mode silencieux non appliqué par l'émulateur (voir silent.txt)"; fi
 a logcat -c
 
 step "1. Lancement et « GO »"
@@ -352,10 +367,12 @@ sleep 3
 shot 05-ecran-verrouille
 KG=$(a dumpsys window 2>/dev/null | grep -Eo 'mShowingLockscreen=[a-z]+|isKeyguardShowing=[a-z]+|mKeyguardShowing=[a-z]+' | head -2 | tr '\n' ' ')
 say "   écran de verrouillage : $KG"
-ui_system lock
+UI_TRIES=1 ui_system lock # le décompte tourne : pas le temps d'insister
 ui_texts "$OUT/lock.xml" | tee -a "$OUT/summary.txt"
 if ui_has "$OUT/lock.xml" "Série 1 sur 4" >/dev/null; then
   pass "le titre « Série 1 sur 4 » est visible sur l'écran verrouillé"
+elif ! ui_has "$OUT/lock.xml" '.' >/dev/null; then
+  warn "écran verrouillé non exporté par uiautomator : la capture 05-ecran-verrouille.png fait foi"
 else
   fail "le compte à rebours n'est pas visible sur l'écran verrouillé (voir 05-ecran-verrouille.png et lock.xml)"
 fi
@@ -395,10 +412,12 @@ if a dumpsys notification --noredact | grep -E "mSoundNotificationKey|mVibrateNo
 else
   warn "son / vibration de la notification de fin non confirmés par dumpsys (mSoundNotificationKey)"
 fi
+say "   sonnerie à cet instant : $(ringer)"
 beeps after-end >"$OUT/beeps-after-end.txt"
 say "   sons de l'app : $(awk '{print $2}' "$OUT/beeps-after-end.txt" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
 if [ "$(grep -c USAGE_ALARM "$OUT/beeps-after-end.txt")" -ge 2 ]; then
-  pass "téléphone en silencieux, écran éteint : le bip de fin est parti (canal alarme, que le mode silencieux ne coupe pas)"
+  pass "écran éteint : le bip de fin est parti (canal alarme, que le mode silencieux ne coupe pas)"
+  if grep -A2 -- '- STREAM_ALARM:' "$OUT/after-end-audio.txt" | grep -q 'Muted: false'; then pass "le canal alarme n'est pas coupé par le mode silencieux"; else fail "le canal alarme est coupé"; fi
 else
   fail "le bip de fin n'est pas parti (voir after-end-audio.txt)"
 fi
@@ -484,7 +503,9 @@ shot 11-menu
 tap_desc "Tabata"
 sleep 1
 shot 11-tabata
-BEFORE=$(beeps tabata-before | wc -l)
+unset GO_X # autre écran
+find_center_button || fail "bouton GO du Tabata introuvable"
+GO_MS=$(now_ms)
 tap_center # GO : 10 s de mise en place, 20 s d'effort, 10 s de repos…
 sleep 2
 a input keyevent 3   # on quitte l'app
@@ -492,8 +513,12 @@ a input keyevent 223 # écran éteint
 sleep 1
 a dumpsys battery unplug >/dev/null 2>&1
 a dumpsys deviceidle force-idle >>"$OUT/doze.txt" 2>&1
-sleep 42
-beeps tabata | tail -n +$((BEFORE + 1)) >"$OUT/beeps-tabata.txt"
+# Le journal audio d'Android ne garde qu'une douzaine de sons : on le relève trois fois en route.
+until_s() { local left=$((GO_MS + $1 * 1000 - $(now_ms))); [ "$left" -gt 0 ] && sleep "$((left / 1000)).$(printf %03d $((left % 1000)))"; }
+for at in 14 33 44; do
+  until_s "$at"
+  beeps "tabata-$at"
+done | sort -n -u | awk -v start="$(a date +%H:%M:%S.%3N | tr -d '\r' | awk -F'[:.]' '{print (($1*60+$2)*60+$3)*1000+$4}')" -v now="$(now_ms)" -v go="$GO_MS" '$1 >= start - (now - go) - 1500' >"$OUT/beeps-tabata.txt"
 notifs tabata
 a dumpsys deviceidle unforce >/dev/null 2>&1
 a dumpsys battery reset >/dev/null 2>&1
@@ -521,10 +546,10 @@ unlock
 a am start -n "$PKG/.MainActivity" >/dev/null 2>&1
 sleep 2
 shot 11-tabata-retour
-ui tabata-back
-if grep -q "Tour [23] sur 8" "$OUT/tabata-back.xml"; then pass "l'app rouverte est au bon tour"; else fail "l'app rouverte n'est pas au bon tour (voir 11-tabata-retour.png)"; fi
-tap_center # pause
+tap_center # pause : l'écran devient immobile, on peut le lire
 sleep 2
+ui tabata-back
+if grep -q "En pause" "$OUT/tabata-back.xml" && grep -q "Tour [234] sur 8" "$OUT/tabata-back.xml"; then pass "l'app rouverte est au bon tour, et l'appui met en pause"; else fail "l'app rouverte n'est pas au bon tour (voir 11-tabata-retour.png)"; fi
 notifs tabata-paused
 assert_no_notif "$OUT/tabata-paused.txt" 4242 "pause : plus rien dans la barre"
 # GO puis arrêt immédiat, plusieurs fois : Android fait planter une app qui arrête son service avant qu'il ait démarré
